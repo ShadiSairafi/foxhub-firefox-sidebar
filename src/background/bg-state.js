@@ -365,6 +365,11 @@
     }
     const matchedAppId = resolveAppIdForHostname(h);
     if (!matchedAppId) return false;
+    // Never serve stale cached HTML shells to IndexedDB/Signal-authenticated messaging SPAs
+    // (WhatsApp Web rotates build versions frequently; a stale cached shell drops the linked session).
+    if (matchedAppId === 'whatsapp' || matchedAppId === 'telegram' || matchedAppId === 'discord') {
+      return false;
+    }
     return isAppAllowedForPersistence(matchedAppId);
   }
 

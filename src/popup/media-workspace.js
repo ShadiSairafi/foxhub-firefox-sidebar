@@ -5,7 +5,8 @@
 
 (function (global) {
   const P = (global.FoxHubPopup = global.FoxHubPopup || {});
-  const MAX_KEEPALIVE_FRAMES = 4;
+  const MAX_KEEPALIVE_FRAMES = 6;
+  const STATEFUL_MESSAGING_APPS = new Set(['whatsapp', 'telegram', 'discord']);
 
   // Covers all 21 built-in apps in FoxHubMediaApps.BUILTIN_MEDIA_APPS
   P.APP_CDN_PRECONNECT_MAP = {
@@ -252,8 +253,9 @@
             st.bgMasterAudioSet.has(id) ||
             st.currentAudibleBgAppId === id);
         const persistBonus = P.isAppPersistent(id) ? 60000 : 0;
+        const statefulBonus = STATEFUL_MESSAGING_APPS.has(id) ? 300000 : 0;
         const audioBonus = isActivelyPlayingAudio ? 600000 : 0;
-        const score = (entry.lastUsedAt || 0) + persistBonus + audioBonus;
+        const score = (entry.lastUsedAt || 0) + persistBonus + statefulBonus + audioBonus;
         if (score < oldestScore) {
           oldestScore = score;
           oldestId = id;

@@ -40,8 +40,10 @@ export async function bootstrapFoxHubFrame(seed = null) {
       try {
         const regs = await navigator.serviceWorker?.getRegistrations();
         if (regs?.length) await Promise.all(regs.map((r) => r.unregister()));
-        const keys = await window.caches?.keys();
-        if (keys?.length) await Promise.all(keys.map((k) => caches.delete(k)));
+        if (!ctx.hasHost('whatsapp.com')) {
+          const keys = await window.caches?.keys();
+          if (keys?.length) await Promise.all(keys.map((k) => caches.delete(k)));
+        }
       } catch (_) {}
     };
     const rawTarget = new URLSearchParams(window.location.search).get('pm_target') || '';

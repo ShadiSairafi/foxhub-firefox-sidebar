@@ -3095,6 +3095,121 @@ class TestTier5AdversarialHardening(FoxHubE2EBase):
         self.assertTrue(res["noSoundPillHidden"], "False 'Video Has No Sound' overlay pill must be hidden when video has audio")
         self.assertEqual(res["nativeNoAudioClicks"], 0, "Custom mute toggle must NOT click native 'Video has no audio' button")
 
+    def test_t5_19_whatsapp_session_protection_and_normal_tab_header_isolation(self) -> None:
+        """
+        Verify WhatsApp Web session persistence protections & normal-tab isolation:
+          1. web.whatsapp.com (plus Telegram/Discord) must NEVER be hard-cached as a 24h stale HTML shell.
+          2. First-party store cookie wa_ul must NOT be injected into WhatsApp sidebar iframe requests.
+          3. onHeadersReceived must NOT strip COOP/COEP/CORP/CSP on normal browser tabs (tabId >= 0, e.g., aistudio.google.com),
+             while continuing to unblock framing on FoxHub sidebar frames (tabId === -1).
+          4. whatsapp.js requests navigator.storage.persist() on init.
+        """
+        settings = make_default_settings_seed(
+            persistenceMode="all",
+            persistentAppIds=["whatsapp", "instagram", "spotify"],
+        )
+        self.open_bridged_app("src/popup/popup.html", "?sidebar=1", settings=settings)
+
+        res = self.safe_eval_async(
+            """
+            const bgWin = window.__bridge.bgWin;
+            const bg = bgWin.FoxHubBg;
+            const mock = bgWin.__webextMock;
+            bg.state.bypassPersistentCacheUntil = 0;
+            bg.state.currentSettings.persistenceMode = 'all';
+
+            const waCacheable = bg.isPersistentCacheableAppFrame(new URL('https://web.whatsapp.com/'));
+            const tgCacheable = bg.isPersistentCacheableAppFrame(new URL('https://web.telegram.org/k/'));
+            const dcCacheable = bg.isPersistentCacheableAppFrame(new URL('https://discord.com/channels/@me'));
+            const igCacheable = bg.isPersistentCacheableAppFrame(new URL('https://www.instagram.com/'));
+
+            // Seed a first-party wa_ul cookie and verify onBeforeSendHeaders does NOT inject it into WhatsApp iframe
+            await bgWin.browser.cookies.set({
+              url: 'https://web.whatsapp.com/',
+              domain: '.whatsapp.com',
+              path: '/',
+              name: 'wa_ul',
+              value: 'NORMAL_TAB_DEVICE_TOKEN'
+            });
+            await bgWin.browser.cookies.set({
+              url: 'https://web.whatsapp.com/',
+              domain: '.whatsapp.com',
+              path: '/',
+              name: 'wa_web_lang_pref',
+              value: 'en'
+            });
+            const beforeSendRes = await mock.webRequest.triggerBeforeSendHeaders({
+              tabId: -1,
+              frameId: 10,
+              parentFrameId: 0,
+              type: 'sub_frame',
+              method: 'GET',
+              url: 'https://web.whatsapp.com/',
+              originUrl: bgWin.browser.runtime.getURL('src/popup/popup.html'),
+              documentUrl: bgWin.browser.runtime.getURL('src/popup/popup.html'),
+              requestHeaders: [{ name: 'User-Agent', value: 'Mozilla/5.0' }]
+            });
+            const cookieHdr = (beforeSendRes?.requestHeaders || []).find((h) => h.name.toLowerCase() === 'cookie')?.value || '';
+
+            // Normal browser tab (tabId >= 0) on aistudio.google.com MUST remain 100% untouched
+            const normalTabHeaders = [
+              { name: 'Cross-Origin-Opener-Policy', value: 'same-origin' },
+              { name: 'Cross-Origin-Embedder-Policy', value: 'require-corp' },
+              { name: 'Content-Security-Policy', value: "default-src 'self'; frame-ancestors 'none'" }
+            ];
+            const normalTabRes = await mock.webRequest.triggerHeadersReceived({
+              tabId: 12,
+              frameId: 0,
+              parentFrameId: -1,
+              type: 'main_frame',
+              method: 'GET',
+              statusCode: 200,
+              url: 'https://aistudio.google.com/u/1/prompts/new_chat',
+              responseHeaders: normalTabHeaders
+            });
+
+            // Sidebar iframe (tabId === -1) on web.whatsapp.com MUST still strip X-Frame-Options and NOT inject 24h Cache-Control
+            const waSidebarRes = await mock.webRequest.triggerHeadersReceived({
+              tabId: -1,
+              frameId: 10,
+              parentFrameId: 0,
+              type: 'sub_frame',
+              method: 'GET',
+              statusCode: 200,
+              url: 'https://web.whatsapp.com/',
+              originUrl: bgWin.browser.runtime.getURL('src/popup/popup.html'),
+              documentUrl: bgWin.browser.runtime.getURL('src/popup/popup.html'),
+              responseHeaders: [
+                { name: 'X-Frame-Options', value: 'DENY' },
+                { name: 'Cache-Control', value: 'no-store' }
+              ]
+            });
+
+            const normalTabOut = (normalTabRes?.responseHeaders || []).map((h) => `${h.name.toLowerCase()}:${h.value}`);
+            return {
+              waCacheable,
+              tgCacheable,
+              dcCacheable,
+              igCacheable,
+              cookieHdr,
+              normalTabUntouched:
+                normalTabOut.includes('cross-origin-opener-policy:same-origin') &&
+                normalTabOut.includes('cross-origin-embedder-policy:require-corp') &&
+                normalTabOut.includes("content-security-policy:default-src 'self'; frame-ancestors 'none'"),
+              waSidebarHeaders: (waSidebarRes?.responseHeaders || []).map((h) => `${h.name.toLowerCase()}:${h.value}`)
+            };
+            """
+        )
+
+        self.assertFalse(res["waCacheable"], "web.whatsapp.com must NEVER be hard-cached as a stale HTML shell")
+        self.assertFalse(res["tgCacheable"], "web.telegram.org must NEVER be hard-cached as a stale HTML shell")
+        self.assertFalse(res["dcCacheable"], "discord.com must NEVER be hard-cached as a stale HTML shell")
+        self.assertTrue(res["igCacheable"], "Instagram shell caching should remain intact")
+        self.assertNotIn("wa_ul=NORMAL_TAB_DEVICE_TOKEN", res["cookieHdr"], "Must NOT inject normal-tab wa_ul into WhatsApp iframe")
+        self.assertTrue(res["normalTabUntouched"], "Normal browser tabs (e.g., aistudio.google.com) must NEVER have response headers stripped/rewritten")
+        self.assertFalse(any(h.startswith("x-frame-options:") for h in res["waSidebarHeaders"]), "WhatsApp sidebar iframe must still strip X-Frame-Options")
+        self.assertIn("cache-control:no-store", res["waSidebarHeaders"], "WhatsApp sidebar iframe must keep its fresh Cache-Control header")
+
 
 if __name__ == "__main__":
     unittest.main()

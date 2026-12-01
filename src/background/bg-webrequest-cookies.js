@@ -356,6 +356,9 @@
     const isGoogleMailOrAuth = Boolean(
       parsedUrl && (parsedUrl.hostname === 'mail.google.com' || parsedUrl.hostname === 'accounts.google.com')
     );
+    const isWhatsAppHost = Boolean(
+      parsedUrl && (phLower === 'web.whatsapp.com' || phLower.endsWith('.whatsapp.com'))
+    );
 
     const map = new Map();
     if (hasHeaderCookie) {
@@ -378,6 +381,9 @@
       orderedStore.forEach((c) => {
         if (!c || !c.name || !c.value || c.value === 'EXPIRED' || c.value === 'deleted') return;
         if (isGoogleMailOrAuth && !isAtomFeedReq && c.name === 'COMPASS') return;
+        // WhatsApp Web binds its session to partitioned IndexedDB Noise/Signal keys;
+        // injecting a separate first-party tab's wa_ul token causes linked-device mismatch logouts.
+        if (isWhatsAppHost && /^wa_ul$/i.test(c.name)) return;
         if (!map.has(c.name)) {
           map.set(c.name, c.value);
         }
@@ -722,7 +728,12 @@
           const isBootRequest = Boolean(details.url && details.url.includes('pm_boot=1'));
           const isSocialHost = isEmbeddedSocialHost(details.url);
           const fromPocketMail = isFromPocketMail(details);
-          if ((!fromPocketMail && !isBootRequest && !isSocialHost) || !Array.isArray(details.responseHeaders)) {
+          const isNormalTabRequest = !fromPocketMail && typeof details.tabId === 'number' && details.tabId >= 0;
+          if (
+            isNormalTabRequest ||
+            (!fromPocketMail && !isBootRequest && !isSocialHost) ||
+            !Array.isArray(details.responseHeaders)
+          ) {
             return {};
           }
 

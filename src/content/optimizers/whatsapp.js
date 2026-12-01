@@ -3,6 +3,11 @@
  */
 
 export function initOptimizer() {
+  try {
+    if (navigator.storage && typeof navigator.storage.persist === 'function') {
+      navigator.storage.persist().catch(() => {});
+    }
+  } catch (_) {}
   return {
     appId: 'whatsapp',
     disablePageMemory: true,
