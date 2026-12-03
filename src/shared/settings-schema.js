@@ -993,7 +993,7 @@
       schema: 'foxhub-settings-backup',
       schemaVersion: 1,
       exportedAt: new Date().toISOString(),
-      appVersion: String(opts.appVersion || '2.8.1'),
+      appVersion: String(opts.appVersion || '2.8.2'),
       settings: exportSettings
     };
   }

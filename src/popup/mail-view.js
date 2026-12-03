@@ -519,10 +519,11 @@
             }
             const resolvedOtp =
               fullRes.otpCode ||
-              (gmailApi && gmailApi.extractVerificationCode(msg.subject, msg.fullText || msg.snippet));
+              (gmailApi && gmailApi.extractVerificationCode(msg.subject, msg.fullText || msg.snippet)) ||
+              null;
+            const existingOtpBtn = actionsRow.querySelector('[data-action="copyOtp"]');
             if (resolvedOtp) {
               msg.otpCode = resolvedOtp;
-              const existingOtpBtn = actionsRow.querySelector('[data-action="copyOtp"]');
               if (existingOtpBtn) {
                 existingOtpBtn.setAttribute('data-otp', resolvedOtp);
                 const spanEl = existingOtpBtn.querySelector('span') || existingOtpBtn;
@@ -532,6 +533,9 @@
                 otpPill.setAttribute('data-otp', resolvedOtp);
                 actionsRow.insertBefore(otpPill, actionsRow.firstChild);
               }
+            } else if (fullRes.plainText) {
+              msg.otpCode = null;
+              if (existingOtpBtn) existingOtpBtn.remove();
             }
           })
           .catch(() => {});

@@ -96,14 +96,19 @@ export function initOptimizer(ctx) {
       if (!root) return;
       const path = window.location.pathname || '/';
       let ttView = 'feed';
-      const isTikTokVideoDetail = path.includes('/video/') || path.includes('/photo/');
+      const isTikTokVideoDetail =
+        path.includes('/video/') ||
+        path.includes('/photo/') ||
+        Boolean(document.querySelector('div[class*="DivBrowserModeContainer"]'));
       if (path.startsWith('/messages')) {
         ttView = 'messages';
+      } else if (isTikTokVideoDetail) {
+        ttView = 'video-detail';
       } else if (pendingSpaTarget && pendingSpaTarget.tiktokView) {
         ttView = pendingSpaTarget.tiktokView;
       } else if (path.startsWith('/explore')) {
         ttView = 'explore';
-      } else if ((path.startsWith('/@') && !isTikTokVideoDetail) || path.startsWith('/profile')) {
+      } else if (path.startsWith('/@') || path.startsWith('/profile')) {
         ttView = 'profile';
       } else if (path.startsWith('/upload') || path.startsWith('/studio') || path.startsWith('/setting')) {
         ttView = 'other';

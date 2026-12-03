@@ -449,7 +449,7 @@
     const manifestVersion =
       (typeof browser !== 'undefined' && browser.runtime && typeof browser.runtime.getManifest === 'function'
         ? browser.runtime.getManifest()?.version
-        : null) || '2.8.1';
+        : null) || '2.8.2';
 
     const s = bg.state.currentSettings;
     return {

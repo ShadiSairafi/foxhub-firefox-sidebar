@@ -222,9 +222,13 @@
                   fullText: fullRes.plainText || '',
                   latestSnippet: fullRes.latestSnippet || ''
                 });
-                if (fullRes.plainText) m.fullText = fullRes.plainText;
+                if (fullRes.plainText) {
+                  m.fullText = fullRes.plainText;
+                  m.otpCode = fullRes.otpCode || null;
+                } else if (fullRes.otpCode) {
+                  m.otpCode = fullRes.otpCode;
+                }
                 if (fullRes.latestSnippet) m.snippet = fullRes.latestSnippet;
-                if (fullRes.otpCode) m.otpCode = fullRes.otpCode;
               }
             } catch (_) {}
           })

@@ -63,61 +63,294 @@
     'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr'
   ]);
 
+  const KNOWN_NON_OTP_TOKENS = new Set([
+    'UTF8', 'UTF16', 'UTF32', 'SHA1', 'SHA256', 'SHA384', 'SHA512', 'MD5',
+    'TLS10', 'TLS11', 'TLS12', 'TLS13', 'SSL2', 'SSL3', 'HTTP2', 'HTTP3',
+    'HTML4', 'HTML5', 'CSS3', 'WIN32', 'WIN64', 'X86', 'ARM64', 'AMD64',
+    'H264', 'H265', 'HEVC1', 'MP3', 'MP4', 'AV1', 'VP9', 'IPV4', 'IPV6',
+    'OAUTH2', 'BASE64', 'ISO8601', 'B2B', 'B2C', '2FA', 'MFA', 'OTP', 'SMS',
+    'COVID19', 'GPT4', 'GPT4O', 'GPT5', 'ES2023', 'ES2024', 'ES2025', 'ES2026',
+    'EC2', 'S3', 'V2', 'V3', 'WEB3', 'PCIE4', 'PCIE5', 'DDR4', 'DDR5', 'USB4'
+  ]);
+
+  const NON_KEY_HYPHEN_PREFIX =
+    /^(?:INV|ORD|ORDER|REF|REQ|TXN|ERR|UTF|ISO|AWS|GCP|GPT|HTTP|TLS|SSL|SHA|USD|EUR|GBP|US|EU|AP|CA|UK|SKU|ID|PO|SO|PR|MR|CR)-/;
+
+  const BLOCK_EMAIL_TAGS = new Set([
+    'P', 'DIV', 'TR', 'LI', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6',
+    'BR', 'HR', 'SECTION', 'ARTICLE', 'HEADER', 'FOOTER', 'BLOCKQUOTE', 'TABLE', 'UL', 'OL'
+  ]);
+
   /**
-   * Smart 1-Click OTP / 2FA & Activation Key Extractor
+   * Extract readable text from a sanitized/parsed email DOM node while preserving
+   * block & table-cell boundaries (crucial in detached DOMParser documents where
+   * textContent otherwise concatenates adjacent <td>/<div> cells with zero spaces).
+   */
+  function extractReadableEmailText(rootEl) {
+    if (!rootEl) return '';
+    const chunks = [];
+    const walk = (node) => {
+      if (!node) return;
+      if (node.nodeType === 3) {
+        const txt = node.nodeValue || '';
+        if (txt) chunks.push(txt);
+        return;
+      }
+      if (node.nodeType !== 1) return;
+      const tag = (node.tagName || '').toUpperCase();
+      if (tag === 'STYLE' || tag === 'SCRIPT' || tag === 'NOSCRIPT' || tag === 'HEAD') return;
+      if (tag === 'BR' || tag === 'HR') {
+        chunks.push('\n');
+        return;
+      }
+      const isBlock = BLOCK_EMAIL_TAGS.has(tag);
+      const isCell = tag === 'TD' || tag === 'TH';
+      if (isBlock) chunks.push('\n');
+      else if (isCell) chunks.push(' ');
+      const children = node.childNodes;
+      for (let i = 0; i < children.length; i++) {
+        walk(children[i]);
+      }
+      if (isBlock) chunks.push('\n');
+      else if (isCell) chunks.push(' ');
+    };
+    walk(rootEl);
+    return chunks
+      .join('')
+      .replace(/\r\n?/g, '\n')
+      .replace(/[ \t\u00A0]+/g, ' ')
+      .replace(/ *\n */g, '\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
+  }
+
+  /**
+   * Smart Context-Scored 1-Click OTP / 2FA & Activation Key Extractor
+   * Evaluates all candidates with context weighting instead of returning the first
+   * semi-code-looking number or token in an email.
    */
   function extractVerificationCode(subject = '', snippet = '') {
-    const rawCombined = `${subject} ${snippet}`;
-    const hasKeyword =
-      /\b(code|key|verification|verify|otp|passcode|security|sign-in|signin|login|auth|confirm|pin|steam guard|two-factor|2fa|redeem|activation)\b/i.test(
-        rawCombined
-      );
-    if (!hasKeyword) return null;
+    const subjStr = String(subject || '').replace(/\r\n?/g, '\n').trim();
+    const bodyStr = String(snippet || '').replace(/\r\n?/g, '\n').trim();
+    if (!subjStr && !bodyStr) return null;
 
+    const rawCombined = subjStr ? `${subjStr}\n${bodyStr}` : bodyStr;
+    const subjBoundary = subjStr.length;
+
+    const maskSpace = (m) => (m.includes('\n') ? '\n' : ' ');
+
+    // Strip common false-positive patterns while keeping line structure intact
     const cleaned = rawCombined
       .replace(/[A-Za-z0-9-]+(?:\.{2,}|…)\s*$/g, ' ')
       .replace(/https?:\/\/\S+/gi, ' ')
+      .replace(/\bwww\.[^\s]+/gi, ' ')
       .replace(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, ' ')
-      .replace(/[A-Za-z0-9_.-]+#\d{2,10}\b/g, ' ')
-      .replace(/(?:^|\s)#\d{2,10}\b/g, ' ');
+      .replace(/(?<![A-Za-z0-9])#[0-9a-fA-F]{3,8}\b/g, ' ')
+      .replace(/[A-Za-z0-9_.-]*#\d{2,10}\b/g, ' ')
+      .replace(/\b\d{4}[-/]\d{1,2}[-/]\d{1,2}\b/g, ' ')
+      .replace(/\b\d{1,2}[-/]\d{1,2}[-/]\d{2,4}\b/g, ' ')
+      .replace(/\b\d{1,2}:\d{2}(?::\d{2})?\s*(?:am|pm|utc|gmt|est|edt|pst|pdt|cet|cest|ist)?\b/gi, ' ')
+      .replace(/\b(?:\d{1,3}\.){2,3}\d{1,3}\b/g, ' ')
+      .replace(/\bv?\d+\.\d+(?:\.\d+)*\b/gi, ' ')
+      .replace(/(?:\+\d{1,3}[\s.-]?)?\(?\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}\b/g, ' ')
+      .replace(/\+\d{1,3}[\s.-]?\d{2,4}[\s.-]?\d{3,4}[\s.-]?\d{3,4}\b/g, ' ')
+      .replace(/[$€£¥₹]\s*\d[\d,.]*/g, ' ')
+      .replace(/\b\d[\d,.]*\s*(?:usd|eur|gbp|cad|aud|jpy|sar|aed|egp|inr|%)\b/gi, ' ')
+      .replace(/\b[A-Z]{2}\s+\d{5}(?:-\d{4})?\b/g, ' ')
+      .replace(/\b(?:zip|postal(?:\s+code)?|p\.?\s*o\.?\s*box)\s*(?:#|:|-)?\s*\d{4,6}\b/gi, ' ')
+      .replace(
+        /\b(?:order|invoice|receipt|ticket|case|ref|reference|tracking|shipment|parcel|account|customer|member|user|client|transaction|payment|booking|reservation|confirmation\s+(?:no\.?|number|#)|error\s+code|status\s+code|exit\s+code|zip\s+code|postal\s+code|area\s+code|promo\s+code|coupon\s+code|discount\s+code|referral\s+code|source\s+code|dress\s+code|color\s+code|bar\s*code|qr\s+code)\s*(?:is|[:=#-])?\s*(?:no\.?\s*)?(?:[A-Za-z0-9-]{3,20})?\b/gi,
+        maskSpace
+      )
+      .replace(
+        /\b\d+(?:\.\d+)?\s*(?:px|em|rem|pt|vh|vw|ms|sec|secs|seconds?|min|mins|minutes?|hr|hrs|hours?|days?|weeks?|months?|years?|kb|mb|gb|tb|hz|khz|mhz|ghz)\b/gi,
+        ' '
+      );
 
-    const gMatch = cleaned.match(/\b(G-\d{5,8})\b/i);
-    if (gMatch) return gMatch[1];
+    // Require genuine 2FA / OTP / verification / activation intent (after stripping promo/zip/error/order false positives)
+    const hasOtpIntent =
+      /\b(?:G-\d{5,8}|verification\s+code|security\s+code|login\s+code|sign-?in\s+code|one-?time\s+(?:code|passcode|password|pin)|otp|2fa|two-?factor|passcode|steam\s+guard|confirmation\s+code|auth(?:entication)?\s+code|access\s+code|verify\s+(?:your|this|the)\s+(?:email|account|identity|login|sign-?in|device)|confirm\s+(?:your|this|the)\s+(?:email|account|identity|login|sign-?in)|(?:your|the|following|this|enter|use)\s+(?:[a-z0-9-]+\s+){0,2}(?:code|pin|passcode)|code\s*(?:is|[:=-])|is\s+(?:your|the)\s+(?:[a-z0-9-]+\s+){0,2}(?:code|pin|otp|passcode)|activation\s+(?:key|code)|product\s+key|redeem\s+(?:your\s+)?(?:code|key)|license\s+key|game\s+key|launch\s+code|shareable\s+code)\b/i.test(
+        cleaned
+      );
+    if (!hasOtpIntent) return null;
 
-    const hyphenKeyMatch = cleaned.match(
-      /(?<![A-Za-z0-9-])(?=[A-Z0-9-]*\d)(?=[A-Z0-9-]*[A-Z])(?:[A-Z0-9]{3,6}-){2,5}[A-Z0-9]{3,6}(?![A-Za-z0-9-])/
-    );
-    if (hyphenKeyMatch) return hyphenKeyMatch[0];
+    const candidates = [];
 
-    const labeledRegex =
-      /\b(?:security\s+code|verification\s+code|login\s+code|sign-?in\s+code|access\s+code|confirmation\s+code|auth(?:entication)?\s+code|one-?time\s+code|otp(?:\s+code)?|passcode|steam\s+guard\s+code|launch\s+code|shareable\s+code|your\s+code|code)(?:\s+is|\s*[:=-])\s*([A-Z0-9]{4,8})(?![A-Za-z0-9-])/gi;
-    let labeledMatch;
-    while ((labeledMatch = labeledRegex.exec(cleaned)) !== null) {
-      const candidate = labeledMatch[1];
-      if (/^\d{4,8}$/.test(candidate)) {
-        return candidate;
+    const normalizeCode = (raw) => {
+      const trimmed = String(raw || '').trim();
+      if (/^\d{3}[\s-]\d{3}$/.test(trimmed)) {
+        return trimmed.replace(/[\s-]/g, '');
       }
-      if (/^(?=[A-Z0-9]*\d)(?=[A-Z0-9]*[A-Z])[A-Z0-9]{5,8}$/.test(candidate)) {
-        return candidate;
+      return trimmed;
+    };
+
+    const isValidCandidate = (rawCode, opts = {}) => {
+      const code = normalizeCode(rawCode);
+      if (!code || code.length < 4) return false;
+      if (KNOWN_NON_OTP_TOKENS.has(code.toUpperCase())) return false;
+      if (opts.isGoogleG) return /^G-\d{5,8}$/i.test(code);
+      if (opts.isHyphenKey) {
+        if (NON_KEY_HYPHEN_PREFIX.test(code)) return false;
+        return /^(?=[A-Z0-9-]*\d)(?=[A-Z0-9-]*[A-Z])(?:[A-Z0-9]{3,6}-){2,5}[A-Z0-9]{3,6}$/.test(code);
+      }
+      if (/^\d{4,8}$/.test(code)) {
+        if (code.length === 4 && !opts.allow4Digit) return false;
+        if (code.length === 4 && !opts.strictLabel && /^(?:19|20)\d{2}$/.test(code)) return false;
+        return true;
+      }
+      if (opts.allowSteamAlpha && /^[A-Z0-9]{5}$/.test(code)) {
+        return true;
+      }
+      return /^(?=[A-Z0-9]*\d)(?=[A-Z0-9]*[A-Z])[A-Z0-9]{5,8}$/.test(code);
+    };
+
+    const computeContextAdjustment = (startIdx, endIdx, normalizedCode) => {
+      let adj = 0;
+      if (subjBoundary > 0 && startIdx < subjBoundary) adj += 18;
+      if (/^\d{6}$/.test(normalizedCode)) adj += 12;
+
+      const beforeChar = startIdx > 0 ? cleaned[startIdx - 1] : '\n';
+      const afterChar = endIdx < cleaned.length ? cleaned[endIdx] : '\n';
+      if ((beforeChar === '\n' || startIdx === 0) && (afterChar === '\n' || endIdx === cleaned.length)) {
+        adj += 16;
+      }
+
+      const nearBefore = cleaned.slice(Math.max(0, startIdx - 110), startIdx);
+      const immBefore = cleaned.slice(Math.max(0, startIdx - 28), startIdx);
+      const nearAfter = cleaned.slice(endIdx, Math.min(cleaned.length, endIdx + 90));
+
+      if (
+        /(?:unsubscribe|all\s+rights\s+reserved|copyright|©|\binc\.|\bllc\b|\bltd\.|\bstreet\b|\bavenue\b|\bboulevard\b|\bpkwy\b|\bparkway\b|san\s+francisco|mountain\s+view|menlo\s+park|seattle|california|new\s+york)/i.test(
+          nearBefore
+        )
+      ) {
+        adj -= 75;
+      }
+      if (
+        /(?:order|invoice|receipt|ticket|case|ref|reference|tracking|account|customer|member|zip|postal|phone|tel|fax|ext|port|error|status|exit|build|commit|version|step|item|qty|total|usd|eur)\s*[:#-]?\s*$/i.test(
+          immBefore
+        )
+      ) {
+        adj -= 95;
+      }
+      if (
+        /\b(?:verification|verify|security\s+code|login\s+code|sign-?in\s+code|one-?time|otp|2fa|two-?factor|passcode|steam\s+guard|confirmation\s+code|auth(?:entication)?\s+code|expires?\s+in|valid\s+for|do\s+not\s+share)\b/i.test(
+          `${nearBefore} ${nearAfter}`
+        )
+      ) {
+        adj += 16;
+      }
+      return adj;
+    };
+
+    const addCandidate = (rawCode, baseScore, startIdx, endIdx, opts = {}) => {
+      if (!isValidCandidate(rawCode, opts)) return;
+      const code = normalizeCode(rawCode);
+      const score = baseScore + computeContextAdjustment(startIdx, endIdx, code);
+      candidates.push({ code, score, index: startIdx });
+    };
+
+    // 1. Explicit Google G-XXXXXX codes
+    const gRegex = /\b(G-\d{5,8})\b/gi;
+    let m;
+    while ((m = gRegex.exec(cleaned)) !== null) {
+      addCandidate(m[1].toUpperCase(), 130, m.index, m.index + m[0].length, { isGoogleG: true });
+    }
+
+    // 2. Strongly labeled BEFORE-code ("Your verification code is: 849201", "Discord verification code\n839201")
+    const labeledBeforeRegex =
+      /\b((?:security|verification|verify|login|sign-?in|access|confirmation|auth(?:entication)?|one-?time|2fa|two-?factor|steam\s+guard|launch|shareable)\s+(?:code|passcode|pin|password)|otp(?:\s+code)?|passcode|(?:your|the|following|this)\s+(?:[a-z0-9-]+\s+){0,2}(?:code|pin|passcode)|code)(?:\s+(?:is|below|on\s+(?:the\s+|this\s+)?page|to\s+(?:sign\s+in|log\s+in|verify|confirm|continue|complete)[^:\n]{0,24})\s*[:=\-–—]?\s*|\s*[:=\-–—]\s*|\s*\n+\s*|\s+)(?:is\s*[:=-]?\s*)?(\d{3}[\s-]\d{3}|\d{4,8}|[A-Z0-9]{5,8})(?![A-Za-z0-9-])/gi;
+    while ((m = labeledBeforeRegex.exec(cleaned)) !== null) {
+      const labelTxt = m[1] || '';
+      const rawTok = m[2] || '';
+      const tokStart = m.index + m[0].lastIndexOf(rawTok);
+      const isSteam = /steam\s+guard/i.test(labelTxt);
+      const hasStrongSep = /[:=\-–—\n]|\bis\b/i.test(m[0].slice(labelTxt.length, m[0].length - rawTok.length));
+      addCandidate(rawTok, hasStrongSep ? 112 : 102, tokStart, tokStart + rawTok.length, {
+        allow4Digit: true,
+        strictLabel: true,
+        allowSteamAlpha: isSteam
+      });
+    }
+
+    // 3. Strongly labeled AFTER-code ("482910 is your Instagram code", "Use 918273 to verify your account")
+    const labeledAfterRegex =
+      /(?<![A-Za-z0-9-])(\d{3}[\s-]\d{3}|\d{4,8}|[A-Z0-9]{5,8})\s+(?:is\s+(?:your|the)\s+(?:[a-z0-9-]+\s+){0,3}(?:code|pin|otp|passcode|verification|confirmation)|to\s+(?:verify|confirm|sign\s+in|log\s+in|complete\s+(?:your\s+)?(?:sign-?in|login|verification)))/gi;
+    while ((m = labeledAfterRegex.exec(cleaned)) !== null) {
+      const rawTok = m[1] || '';
+      addCandidate(rawTok, 114, m.index, m.index + rawTok.length, {
+        allow4Digit: true,
+        strictLabel: true
+      });
+    }
+
+    const actionVerbRegex =
+      /\b(?:use|enter|type|input)\s+(?:the\s+(?:code\s+)?)?(\d{3}[\s-]\d{3}|\d{4,8}|[A-Z0-9]{5,8})\s+(?:to\s+(?:verify|confirm|sign\s+in|log\s+in|activate|continue)|on\s+the\s+|as\s+your\s+(?:code|otp|pin|passcode))/gi;
+    while ((m = actionVerbRegex.exec(cleaned)) !== null) {
+      const rawTok = m[1] || '';
+      const tokStart = m.index + m[0].indexOf(rawTok);
+      addCandidate(rawTok, 110, tokStart, tokStart + rawTok.length, {
+        allow4Digit: true,
+        strictLabel: true
+      });
+    }
+
+    // 4. Multi-segment activation / Steam / product keys (only in activation/redeem/key emails)
+    const hasActivationKeyIntent =
+      /\b(?:activation|product\s+key|redeem|steam|license\s+key|game\s+key|voucher|cd\s+key|serial\s+(?:key|number)|gift\s+(?:code|key))\b/i.test(
+        cleaned
+      );
+    if (hasActivationKeyIntent) {
+      const hyphenKeyRegex =
+        /(?<![A-Za-z0-9-])(?=[A-Z0-9-]*\d)(?=[A-Z0-9-]*[A-Z])(?:[A-Z0-9]{3,6}-){2,5}[A-Z0-9]{3,6}(?![A-Za-z0-9-])/g;
+      while ((m = hyphenKeyRegex.exec(cleaned)) !== null) {
+        addCandidate(m[0], 104, m.index, m.index + m[0].length, { isHyphenKey: true });
       }
     }
 
-    const numMatches = cleaned.match(/(?<![A-Za-z0-9-])(\d{5,8})(?![A-Za-z0-9-])/g);
-    if (numMatches && numMatches.length > 0) {
-      return numMatches[0];
+    // 5. Proximity-anchored fallback (NEVER grabs random unanchored numbers/strings far from OTP wording)
+    const anchorPositions = [];
+    const anchorRegex =
+      /\b(?:verification|verify|security\s+code|login\s+code|sign-?in\s+code|one-?time|otp|2fa|two-?factor|passcode|steam\s+guard|confirmation\s+code|auth(?:entication)?\s+code|access\s+code|your\s+code|enter\s+(?:the\s+|this\s+)?code|code\b|pin\b)\b/gi;
+    while ((m = anchorRegex.exec(cleaned)) !== null) {
+      anchorPositions.push(m.index + Math.floor(m[0].length / 2));
+    }
+    const minAnchorDist = (pos) => {
+      let best = Infinity;
+      for (let i = 0; i < anchorPositions.length; i++) {
+        const d = Math.abs(pos - anchorPositions[i]);
+        if (d < best) best = d;
+      }
+      return best;
+    };
+
+    const numFallbackRegex = /(?<![A-Za-z0-9-])(\d{3}\s\d{3}|\d{5,8})(?![A-Za-z0-9-])/g;
+    while ((m = numFallbackRegex.exec(cleaned)) !== null) {
+      const dist = minAnchorDist(m.index);
+      if (dist <= 110) {
+        addCandidate(m[1], Math.max(48, 76 - Math.floor(dist / 4)), m.index, m.index + m[0].length);
+      }
     }
 
-    const alphaNumMatches = cleaned.match(
-      /(?<![A-Za-z0-9-])(?=[A-Z0-9]*\d)(?=[A-Z0-9]*[A-Z])[A-Z0-9]{5,7}(?![A-Za-z0-9-])/g
-    );
-    if (alphaNumMatches && alphaNumMatches.length > 0) {
-      return alphaNumMatches[0];
+    const alphaFallbackRegex =
+      /(?<![A-Za-z0-9-])(?=[A-Z0-9]*\d)(?=[A-Z0-9]*[A-Z])[A-Z0-9]{5,7}(?![A-Za-z0-9-])/g;
+    while ((m = alphaFallbackRegex.exec(cleaned)) !== null) {
+      const dist = minAnchorDist(m.index);
+      if (dist <= 55) {
+        addCandidate(m[0], Math.max(40, 64 - Math.floor(dist / 3)), m.index, m.index + m[0].length);
+      }
     }
 
-    const fourDigit = cleaned.match(/\b(?:code|pin|otp)(?:\s+is|\s*[:=-])?\s*(\d{4})(?![A-Za-z0-9-])/i);
-    if (fourDigit) return fourDigit[1];
+    if (candidates.length === 0) return null;
+    candidates.sort((a, b) => {
+      if (b.score !== a.score) return b.score - a.score;
+      const aSix = /^\d{6}$/.test(a.code) ? 1 : 0;
+      const bSix = /^\d{6}$/.test(b.code) ? 1 : 0;
+      if (bSix !== aSix) return bSix - aSix;
+      return a.index - b.index;
+    });
 
-    return null;
+    return candidates[0].score >= 58 ? candidates[0].code : null;
   }
 
   function decToHexId(decStr) {
@@ -854,14 +1087,13 @@
 
       if (msgTables.length > 0) {
         for (let i = msgTables.length - 1; i >= 0; i--) {
-          const tblText = (msgTables[i].innerText || msgTables[i].textContent || '')
-            .replace(/\s+/g, ' ')
-            .trim();
+          const tblStructured = extractReadableEmailText(msgTables[i]);
+          const tblFlat = tblStructured.replace(/\s+/g, ' ').trim();
           if (i === msgTables.length - 1) {
-            latestMessageText = tblText;
+            latestMessageText = tblStructured || tblFlat;
           }
-          if (!threadOtpCode && tblText) {
-            threadOtpCode = extractVerificationCode(subject || '', tblText);
+          if (!threadOtpCode && tblStructured) {
+            threadOtpCode = extractVerificationCode(subject || '', tblStructured);
           }
         }
         if (msgTables.length > 1) {
@@ -935,11 +1167,9 @@
       }
     });
 
-    const fullThreadText = (bodyContainer.innerText || bodyContainer.textContent || '')
-      .replace(/\s+/g, ' ')
-      .trim();
-    const plainText = latestMessageText || fullThreadText;
-    const latestSnippet = plainText.slice(0, 220);
+    const fullThreadStructured = extractReadableEmailText(bodyContainer);
+    const plainText = latestMessageText || fullThreadStructured;
+    const latestSnippet = plainText.replace(/\s+/g, ' ').trim().slice(0, 220);
 
     const otpCode = threadOtpCode || extractVerificationCode(subject || '', plainText);
     const domTree = sanitizeEmailRootToTree(bodyContainer);

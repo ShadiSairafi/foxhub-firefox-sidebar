@@ -8,6 +8,9 @@ html, body, #app, .app-wrapper-web, .two, ._aigs {
 body:has(#side) #app > div,
 body:has(#side) #app > div > div,
 body:has(#side) .two {
+  display: flex !important;
+  flex-direction: row !important;
+  position: relative !important;
   min-width: 0 !important;
   min-height: 0 !important;
   width: 100% !important;
@@ -24,33 +27,58 @@ body:has(#side) .two {
     border: none !important;
   }
 
-  /* Compact the leftmost icon rail (.two > header) to 46px; when a chat (#main) is open, auto-reveal it whenever hovering the left rail or when a drawer is open! */
+  /* Compact the leftmost icon rail (.two > header) cleanly to 56px so unread badges stay unclipped with zero overlap onto #side */
   body:has(#side) .two > header {
-    width: 46px !important;
-    min-width: 46px !important;
-    max-width: 46px !important;
-    flex: 0 0 46px !important;
+    position: relative !important;
+    width: 56px !important;
+    min-width: 56px !important;
+    max-width: 56px !important;
+    flex: 0 0 56px !important;
+    padding-left: 4px !important;
+    padding-right: 4px !important;
+    box-sizing: border-box !important;
+    overflow: hidden !important;
+    border-right: 1px solid rgba(134, 150, 160, 0.22) !important;
     z-index: 260 !important;
   }
-  body:has(#side):has(#main):not(:has(.two > div.x10l6tqk.x1o0tod [role="button"])):not(:has(.two > div.x10l6tqk.x1o0tod button)) .two:not(:has(> div:has(#side):hover)):not(:has(> header:hover)) > header {
-    display: none !important;
+  body:has(#side) .two > header > div,
+  body:has(#side) .two > header > div > div {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+    align-items: center !important;
+    box-sizing: border-box !important;
   }
-  /* Ensure slide-out drawers (New chat, Profile/Settings, Status, Channels) inside .two > div.x10l6tqk.x1o0tod sit cleanly across the full width! */
+  body:has(#side) .two > header button,
+  body:has(#side) .two > header [role="button"] {
+    margin-left: auto !important;
+    margin-right: auto !important;
+  }
+
+  /* Ensure slide-out drawers (New chat, Profile/Settings, Status, Channels) inside .two > div.x10l6tqk.x1o0tod sit cleanly to the right of the 56px icon rail */
   body:has(#side) .two > div.x10l6tqk.x1o0tod > div,
   body:has(#side) .two > div.x10l6tqk.x1o0tod > span > div {
-    margin-left: 46px !important;
-    width: calc(100vw - 46px) !important;
-    min-width: calc(100vw - 46px) !important;
-    max-width: calc(100vw - 46px) !important;
+    margin-left: 56px !important;
+    width: calc(100vw - 56px) !important;
+    min-width: calc(100vw - 56px) !important;
+    max-width: calc(100vw - 56px) !important;
+    box-sizing: border-box !important;
     z-index: 250 !important;
   }
-  /* When no chat is open yet (#main absent), hide ONLY the "Download WhatsApp for Windows" placeholder column (.xyyilfv) and let #side fill 100% of the sidebar! */
+
+  /* When no chat is open yet (#main absent), hide ONLY the "Download WhatsApp for Windows" placeholder column (.xyyilfv) and let #side fill the remaining width cleanly */
   body:has(#side):not(:has(#main)) .two > div:has(#side),
   body:has(#side):not(:has(#main)) div:has(> #side) {
-    flex: 1 1 auto !important;
-    width: calc(100vw - 46px) !important;
+    position: relative !important;
+    flex: 1 1 0% !important;
+    width: auto !important;
     min-width: 0 !important;
-    max-width: calc(100vw - 46px) !important;
+    max-width: calc(100vw - 56px) !important;
+    box-sizing: border-box !important;
   }
   body:has(#side):not(:has(#main)) .two > div:has(#side) > header,
   body:has(#side):not(:has(#main)) #side {
@@ -61,13 +89,15 @@ body:has(#side) .two {
   body:has(#side):not(:has(#main)) .two > div.xyyilfv:not(:has(#main)) {
     display: none !important;
   }
-  /* When a chat thread IS open (#main present), collapse #side to a 78px Avatar Rail (with centered 68px highlight pill + 48px avatar) that expands to 230px on hover! */
+
+  /* When a chat thread IS open (#main present), collapse #side cleanly to a 64px Avatar Rail that expands to 230px on hover without overlapping the 56px icon rail */
   body:has(#side):has(#main) .two > div:has(#side),
   body:has(#side):has(#main) div:has(> #side) {
-    flex: 0 0 78px !important;
-    width: 78px !important;
-    min-width: 78px !important;
-    max-width: 78px !important;
+    position: relative !important;
+    flex: 0 0 64px !important;
+    width: 64px !important;
+    min-width: 64px !important;
+    max-width: 64px !important;
     border-right: 1px solid rgba(134, 150, 160, 0.25) !important;
     box-sizing: border-box !important;
     overflow-x: hidden !important;
@@ -87,9 +117,9 @@ body:has(#side) .two {
     padding: 0 !important;
   }
   body:has(#side):has(#main) .two > div:has(#side):not(:hover) #pane-side [role="gridcell"] > div > div {
-    margin-left: 6px !important;
-    margin-right: 6px !important;
-    width: 64px !important;
+    margin-left: 3px !important;
+    margin-right: 3px !important;
+    width: 56px !important;
     box-sizing: border-box !important;
   }
   body:has(#side):has(#main) .two > div:has(#side):not(:hover) #pane-side [role="gridcell"] > div > div > div:first-child {
@@ -97,8 +127,8 @@ body:has(#side) .two {
     margin: 0 !important;
   }
   body:has(#side):has(#main) .two > div:has(#side):not(:hover) #pane-side [role="gridcell"] > div > div > div:first-child > div:first-child {
-    padding-left: 8px !important;
-    padding-right: 8px !important;
+    padding-left: 4px !important;
+    padding-right: 4px !important;
   }
   body:has(#side):has(#main) .two > div:has(#side):not(:hover) #pane-side [role="gridcell"] > div > div > div:nth-child(2) {
     display: none !important;
@@ -108,7 +138,8 @@ body:has(#side) .two {
   body:has(#side):has(#main) .two > div:has(#side):not(:hover) #side [role="textbox"],
   body:has(#side):has(#main) .two > div:has(#side):not(:hover) #side [aria-label*="Search" i],
   body:has(#side):has(#main) .two > div:has(#side):not(:hover) #side [aria-label*="chat filter" i],
-  body:has(#side):has(#main) .two > div:has(#side):not(:hover) #side [role="tablist"] {
+  body:has(#side):has(#main) .two > div:has(#side):not(:hover) #side [role="tablist"],
+  body:has(#side):has(#main) .two > div:has(#side):not(:hover) #side > div:not(#pane-side):not(:has(#pane-side)) {
     display: none !important;
   }
   body:has(#side) #side {
@@ -118,10 +149,12 @@ body:has(#side) .two {
   }
   body:has(#side) .two > div:has(#main),
   body:has(#side) div:has(> #main) {
-    flex: 1 1 auto !important;
-    width: calc(100vw - 78px) !important;
+    position: relative !important;
+    flex: 1 1 0% !important;
+    width: auto !important;
     min-width: 0 !important;
-    max-width: calc(100vw - 78px) !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
   }
   body:has(#side) #main {
     min-width: 0 !important;

@@ -92,6 +92,7 @@ export function initScrubberLoadbar(ctx) {
   const isScrollingVideoRoute = () => {
     const p = window.location.pathname || '/';
     if (isIg) {
+      if (p.startsWith('/stories')) return false;
       if (p.startsWith('/reels') || p.includes('/reel/') || p.startsWith('/p/') || p.includes('/p/')) {
         return true;
       }
@@ -498,7 +499,17 @@ export function initScrubberLoadbar(ctx) {
 
   const hideFalseIgNoSoundToast = (mediaBox, vid) => {
     if (!mediaBox || !vid) return;
-    if (vid.mozHasAudio === false && vid.readyState >= 2) return;
+    const nativeSvg = mediaBox.querySelector('svg[aria-label*="audio" i]');
+    const nativeBtn = nativeSvg ? nativeSvg.closest('button, [role="button"]') : null;
+    const nativeAria = `${nativeSvg?.getAttribute('aria-label') || ''} ${nativeBtn?.getAttribute('aria-label') || ''}`.trim();
+    const nativeSaysHasAudio = Boolean(nativeAria && !/no\s+(audio|sound)|unavailable|disabled/i.test(nativeAria));
+    const trulySilentConfirmed =
+      !nativeSaysHasAudio &&
+      vid.mozHasAudio === false &&
+      vid.readyState >= 3 &&
+      Boolean(nativeAria && /no\s+(audio|sound)/i.test(nativeAria)) &&
+      vid.paused;
+    if (trulySilentConfirmed) return;
     const dialogRoot = mediaBox.closest('div[role="dialog"]') || mediaBox;
     const nodes = dialogRoot.querySelectorAll('span, div');
     for (let i = 0; i < nodes.length; i++) {
@@ -520,11 +531,45 @@ export function initScrubberLoadbar(ctx) {
     }
   };
 
+  const maybeAutoStartIgModalVideo = (vid) => {
+    if (!isIg || !vid || !vid.paused || vid.ended) return;
+    if (vid.dataset && vid.dataset.pmUserPaused === '1') return;
+    if (Date.now() < (window.__pmIgMuteActionUntil || 0)) return;
+    if ((Number(vid.currentTime) || 0) > 0.35) return;
+    const srcKey = `${window.location.pathname}|${vid.currentSrc || vid.getAttribute('src') || 'mounted'}`;
+    if (vid.dataset && vid.dataset.pmIgAutostartKey === srcKey) return;
+    const rect = vid.getBoundingClientRect ? vid.getBoundingClientRect() : null;
+    if (rect && (rect.width < 60 || rect.height < 60)) return;
+    if (vid.readyState < 1 && !vid.currentSrc && !vid.getAttribute('src')) return;
+    try {
+      vid.dataset.pmIgAutostartKey = srcKey;
+      const playRes = vid.play();
+      if (playRes && typeof playRes.catch === 'function') {
+        playRes.catch((err) => {
+          if (err && err.name === 'NotAllowedError' && vid.paused && vid.dataset?.pmUserPaused !== '1') {
+            try {
+              vid.muted = true;
+              const mutedRes = vid.play();
+              if (mutedRes && typeof mutedRes.catch === 'function') mutedRes.catch(() => {});
+            } catch (_) {}
+          }
+        });
+      }
+    } catch (_) {}
+  };
+
   const syncInstagramModalVideoControls = () => {
     if (!isIg) return;
     const mediaBox = document.querySelector('div[role="dialog"] article ._aatk');
     if (!mediaBox) return;
-    const vid = mediaBox.querySelector('video');
+    const modalVids = Array.from(mediaBox.querySelectorAll('video'));
+    const vid =
+      modalVids.find((el) => {
+        const r = el.getBoundingClientRect();
+        return r.width >= 60 && r.height >= 60 && r.right > 0 && r.left < (window.innerWidth || 420);
+      }) ||
+      modalVids[0] ||
+      null;
     let muteBtn = mediaBox.querySelector('button[data-pm-ig-modal-mute="1"]');
     let playBadge = mediaBox.querySelector('div[data-pm-ig-modal-play="1"]');
     if (!vid) {
@@ -533,6 +578,7 @@ export function initScrubberLoadbar(ctx) {
       return;
     }
     hideFalseIgNoSoundToast(mediaBox, vid);
+    maybeAutoStartIgModalVideo(vid);
     if (!muteBtn) {
       muteBtn = document.createElement('button');
       muteBtn.type = 'button';
@@ -557,33 +603,58 @@ export function initScrubberLoadbar(ctx) {
         'box-shadow:0 2px 8px rgba(0,0,0,0.45)',
         'pointer-events:auto'
       ].join(';');
+      const swallowMutePointer = (ev) => {
+        window.__pmIgMuteActionUntil = Date.now() + 60;
+        ev.preventDefault();
+        ev.stopPropagation();
+        ev.stopImmediatePropagation();
+      };
+      muteBtn.addEventListener('pointerdown', swallowMutePointer, true);
+      muteBtn.addEventListener('mousedown', swallowMutePointer, true);
+      muteBtn.addEventListener('pointerup', swallowMutePointer, true);
+      muteBtn.addEventListener('mouseup', swallowMutePointer, true);
       muteBtn.addEventListener(
         'click',
         (ev) => {
+          window.__pmIgMuteActionUntil = Date.now() + 60;
           ev.preventDefault();
           ev.stopPropagation();
           ev.stopImmediatePropagation();
-          const currentVid = mediaBox.querySelector('video');
+          const activeVids = Array.from(mediaBox.querySelectorAll('video'));
+          const currentVid =
+            activeVids.find((el) => {
+              const r = el.getBoundingClientRect();
+              return r.width >= 60 && r.height >= 60 && r.right > 0 && r.left < (window.innerWidth || 420);
+            }) || activeVids[0];
           if (!currentVid) return;
+          const wasPlaying = !currentVid.paused && !currentVid.ended;
           const targetMuted = !currentVid.muted;
           const nativeSvg = mediaBox.querySelector('svg[aria-label*="audio" i]');
           const nativeBtn = nativeSvg ? nativeSvg.closest('button, [role="button"]') : null;
           const nativeAria = `${nativeSvg?.getAttribute('aria-label') || ''} ${nativeBtn?.getAttribute('aria-label') || ''}`;
           if (nativeBtn && !/no\s+(audio|sound)|unavailable|disabled/i.test(nativeAria)) {
             try {
+              window.__pmIgMuteActionUntil = Date.now() + 60;
               nativeBtn.click();
             } catch (_) {}
           }
-          currentVid.muted = targetMuted;
-          if (!targetMuted && currentVid.volume === 0) currentVid.volume = 1;
-          setTimeout(() => {
-            if (currentVid) {
+          const enforceMuteAndPlaybackState = () => {
+            if (!currentVid) return;
+            try {
               currentVid.muted = targetMuted;
               if (!targetMuted && currentVid.volume === 0) currentVid.volume = 1;
-            }
+              if (wasPlaying && currentVid.paused && !currentVid.ended) {
+                const p = currentVid.play();
+                if (p && typeof p.catch === 'function') p.catch(() => {});
+              } else if (!wasPlaying && !currentVid.paused) {
+                currentVid.pause();
+              }
+            } catch (_) {}
             syncInstagramModalVideoControls();
-          }, 30);
-          syncInstagramModalVideoControls();
+          };
+          enforceMuteAndPlaybackState();
+          setTimeout(enforceMuteAndPlaybackState, 30);
+          setTimeout(enforceMuteAndPlaybackState, 110);
         },
         true
       );
@@ -624,6 +695,8 @@ export function initScrubberLoadbar(ctx) {
       vid.addEventListener('play', syncInstagramModalVideoControls, { passive: true });
       vid.addEventListener('pause', syncInstagramModalVideoControls, { passive: true });
       vid.addEventListener('volumechange', syncInstagramModalVideoControls, { passive: true });
+      vid.addEventListener('loadeddata', () => maybeAutoStartIgModalVideo(vid), { passive: true });
+      vid.addEventListener('canplay', () => maybeAutoStartIgModalVideo(vid), { passive: true });
     }
   };
 

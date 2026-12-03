@@ -174,7 +174,7 @@ export function initLifecycleRouter(ctx, opt = null) {
           return null;
         }).catch(() => {});
       }
-      if (window.caches && typeof window.caches.keys === 'function') {
+      if (!ctx.hasHost('whatsapp.com') && window.caches && typeof window.caches.keys === 'function') {
         window.caches.keys().then((keys) => {
           if (keys && keys.length > 0) {
             return Promise.all(keys.map((k) => window.caches.delete(k)));

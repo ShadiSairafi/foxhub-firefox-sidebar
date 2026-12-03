@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <a href="https://addons.mozilla.org/firefox/addon/foxhub-firefox-sidebar/"><strong>Install on Firefox Add-ons (AMO)</strong></a> · <strong>v2.8.1</strong> · <strong>100% Local &amp; Open Source (MPL-2.0)</strong>
+  <a href="https://addons.mozilla.org/firefox/addon/foxhub-firefox-sidebar/"><strong>Install on Firefox Add-ons (AMO)</strong></a> · <strong>v2.8.2</strong> · <strong>100% Local &amp; Open Source (MPL-2.0)</strong>
 </p>
 
 **FoxHub** is a local multi-account Gmail inbox and Opera GX-style social, AI & media sidebar web panel built for Firefox.
@@ -33,18 +33,17 @@ Instead of keeping ten pinned tabs open just to grab login verification codes, r
 * **Seamless Background Audio Keep-Alive:** Keeps **Spotify** (with gapless playlist transitions, forward-only timestamp continuity, and multi-minute anti-throttling), **YouTube**, and **SoundCloud** playing smoothly even when FoxHub is closed or Firefox is minimized.
 * **Redesigned Searchable Settings, Backup/Restore & `userChrome.css` Helper:** Live-searchable categorized Settings (unified between sidebar drawer and full Options page), JSON export/import backup & restore, optional Firefox `userChrome.css` presets, customizable global & per-app keyboard shortcuts, Quick Mute timers (`15m`, `1h`, `8h`, `24h`), and **True Night OLED (`#000`)** + 8 warm themes & custom wallpapers.
 
-## What's New in v2.8.1
+## What's New in v2.8.2
 
-* **WhatsApp Web (and Telegram / Discord) Login Session Stability:**
-  * Stopped serving stale 24-hour cached HTML shells to IndexedDB/Signal-authenticated messaging apps (`web.whatsapp.com`, `web.telegram.org`, `discord.com`), preventing build-version mismatches that dropped linked WhatsApp sessions back to the QR code screen.
-  * Stopped cross-injecting first-party normal-tab `wa_ul` cookies into WhatsApp's partitioned sidebar iframe so linked-device Noise/Signal keys never conflict.
-  * Preserved WhatsApp's `CacheStorage` during Service Worker cleanup, requested persistent browser storage (`navigator.storage.persist()`), and increased the keep-alive frame pool cap (`4` → `6` with messaging retention priority) so switching apps doesn't tear down WhatsApp mid-sync.
-* **Normal Browser Tab Header Isolation:**
-  * Scoped `onHeadersReceived` framing/header rewrites strictly to FoxHub sidebar/popup/companion frames so normal browser tabs (such as Google AI Studio `aistudio.google.com`) keep their intact `COOP`, `COEP`, `CORP`, `X-Frame-Options`, and `CSP` headers untouched.
+* **WhatsApp Web Narrow Sidebar Alignment:** Compacted the leftmost icon rail (Chats, Status, Channels, Communities, Profile) cleanly to `56px` with centered icons and unclipped unread badges so it never overflows onto `#side`, compacted the collapsed avatar rail to `64px` (hiding the collapsed search bar until hover), and switched `#main` to flexible `flex: 1 1 0%` sizing so chat headers and the Send button never clip on the right.
+* **Instagram Profile Carousels, Auto-Start, Navigation & Mute Fix:** Scoped modal `height: auto` rules strictly to the comments column (fixing solid black first carousel slides, cut-off top-right carousel `>` arrows, and cut-off top-center native play triangles), auto-started newly opened/navigated profile modal reels cleanly, kept outer/inner left-right arrows centered and unobstructed, excluded `/stories` from the reel scrubber, and isolated the custom mute button so toggling mute never auto-pauses or auto-starts playback.
+* **TikTok Profile Video Comments Layout:** Added a dedicated `video-detail` view state and stacked `DivBrowserModeContainer` vertically on narrow sidebars so profile/explore videos fill `100%` width cleanly at the top with full-width readable comments underneath (replacing the squeezed 50px right-side icon strip).
+* **Context-Scored Gmail 2FA / OTP Extractor:** Replaced first-match token grabbing with a context-weighted candidate scorer that strips URLs, hex colors (`#1A2B3C`), ZIP codes (`CA 94107`), order/invoice/reference IDs, promo/error codes, phone numbers, dates, and technical tokens (`SHA256`, `TLS13`, `WIN64`), preserves HTML table cell boundaries in Gmail Print View, and clears stale snippet false-positives once full message content loads.
 
 <details>
-<summary>Previous Releases (v2.8.0, v2.7.9 &amp; earlier)</summary>
+<summary>Previous Releases (v2.8.1, v2.8.0, v2.7.9 &amp; earlier)</summary>
 
+* **v2.8.1:** WhatsApp Web (and Telegram / Discord) login session stability (excluded messaging apps from 24h stale HTML shell caching, stopped cross-injecting normal-tab `wa_ul` cookies, preserved `CacheStorage`, requested `navigator.storage.persist()`, raised keep-alive pool cap `4` → `6` with messaging priority) and strict sidebar-only `onHeadersReceived` header isolation so normal tabs (e.g., Google AI Studio) stay untouched.
 * **v2.8.0:** Mini "Now Playing" bar with top break-line movable scrubber, persistent per-app volume slider & mute/restore, paused-only `×` close button; major Spotify close/reopen & multi-minute background audio stability overhaul; selected-app audio priority; 11 new built-in app presets (21 total); `Ctrl+K` Quick Switcher; right-click *"Open in FoxHub Sidebar"*; searchable unified Settings with JSON Backup/Restore & `userChrome.css` presets; Instagram profile reel modal scrubber & no-sound fixes; modular ES architecture.
 * **v2.7.6–v2.7.9:** Extended WASAPI/Cubeb audio drain verification, gapless Spotify `bgNextSpPlayers` transitions, Web Audio keepalive + 1-minute alarm wake pulse, Quick Mute timed popover, customizable global & per-app keyboard shortcuts, True Night OLED (`#000`) zero-flash dark mode, and Live Audio Diagnostics Log viewer.
 * **v2.6.5:** Sidebar right-click context menu, multi-message Gmail 2FA thread code extractor, interactive Reels/TikTok/Shorts video scrubber, Instagram lightbox comment/audio toggles, and Discord compact rail support.
@@ -83,7 +82,7 @@ Install or inspect [`foxhub-firefox.xpi`](foxhub-firefox.xpi) / [`foxhub-firefox
 │   └── shared/             # Schema, shared Settings UI, themes, Gmail client & 21-app catalog
 ├── tests/                  # 5-tier automated Firefox E2E, adversarial hardening & AMO lint suite
 ├── demo/                   # Demo video (.mp4) and preview (.gif)
-├── manifest.json           # Firefox WebExtension manifest (v2.8.1)
+├── manifest.json           # Firefox WebExtension manifest (v2.8.2)
 ├── PRIVACY.md              # Local-first privacy policy
 └── LICENSE                 # Mozilla Public License 2.0 (MPL-2.0)
 ```

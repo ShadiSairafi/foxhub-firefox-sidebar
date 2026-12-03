@@ -3210,6 +3210,282 @@ class TestTier5AdversarialHardening(FoxHubE2EBase):
         self.assertFalse(any(h.startswith("x-frame-options:") for h in res["waSidebarHeaders"]), "WhatsApp sidebar iframe must still strip X-Frame-Options")
         self.assertIn("cache-control:no-store", res["waSidebarHeaders"], "WhatsApp sidebar iframe must keep its fresh Cache-Control header")
 
+    def test_t5_20_whatsapp_icon_rail_zero_overlap_and_flexible_main_width(self) -> None:
+        """WhatsApp leftmost icon rail (.two > header) must never overflow or overlay #side, and #main must fit inside 100vw cleanly."""
+        wa_css = (Path(__file__).resolve().parents[2] / "src" / "content" / "css" / "whatsapp.css").read_text(encoding="utf-8")
+        fixture_html = (
+            "<!doctype html><html><head><meta charset='utf-8'><style>"
+            "body{margin:0;height:800px;width:100vw;overflow:hidden;font-family:sans-serif;}"
+            "#app,.app-wrapper-web,.two{height:100%;}"
+            ".two{display:flex;}"
+            ".two > header{width:64px;padding:10px 12px;background:#f0f2f5;display:flex;flex-direction:column;justify-content:space-between;}"
+            ".wa-rail-col{display:flex;flex-direction:column;gap:12px;width:64px;padding:0 12px;}"
+            ".wa-icon-btn{position:relative;width:40px;height:40px;border-radius:50%;border:0;background:#ddd;}"
+            ".wa-badge{position:absolute;top:-2px;right:-2px;min-width:16px;height:16px;border-radius:99px;background:#25d366;color:#fff;font-size:10px;line-height:16px;text-align:center;}"
+            "#side{height:100%;background:#fff;}"
+            ".wa-search-row{height:48px;background:#eee;display:flex;align-items:center;justify-content:center;}"
+            "#pane-side{padding-top:8px;}"
+            "#main{height:100%;background:#efeae2;display:flex;flex-direction:column;justify-content:space-between;}"
+            "#main header{height:56px;background:#f0f2f5;display:flex;align-items:center;justify-content:space-between;}"
+            "#main footer{height:56px;background:#f0f2f5;display:flex;align-items:center;justify-content:space-between;}"
+            + wa_css
+            + "</style></head><body>"
+            "<div id='app'><div class='app-wrapper-web'><div class='two'>"
+            "<header id='wa-header'>"
+            "  <div class='wa-rail-col'>"
+            "    <button id='btn-chats' class='wa-icon-btn' aria-label='Chats'>C<span id='chats-badge' class='wa-badge'>3</span></button>"
+            "    <button id='btn-status' class='wa-icon-btn' aria-label='Status'>S</button>"
+            "    <button id='btn-comm' class='wa-icon-btn' aria-label='Communities'>M</button>"
+            "  </div>"
+            "  <div class='wa-rail-col'><button id='btn-profile' class='wa-icon-btn' aria-label='Profile'>P</button></div>"
+            "</header>"
+            "<div id='side-col'><div id='side'>"
+            "  <div id='side-search' class='wa-search-row'><button aria-label='Search'>Q</button></div>"
+            "  <div id='pane-side'><div role='gridcell'><div><div><div><div>AV</div></div><div>Chat Name</div></div></div></div></div>"
+            "</div></div>"
+            "<div id='main-col'><div id='main'>"
+            "  <header><span>The family</span><span id='main-menu'>...</span></header>"
+            "  <div>Message body</div>"
+            "  <footer><span>Input</span><button id='btn-send'>Send</button></footer>"
+            "</div></div>"
+            "</div></div></div></body></html>"
+        )
+        url = self.server.register_fixture("t5_20_whatsapp_rail.html", fixture_html)
+        self.fx.reset_to_blank()
+        self.fx.set_viewport(420, 800)
+        self.fx.navigate(url)
+        res = self.fx.eval_js(
+            """
+            const hdr = document.getElementById('wa-header').getBoundingClientRect();
+            const chats = document.getElementById('btn-chats').getBoundingClientRect();
+            const badge = document.getElementById('chats-badge').getBoundingClientRect();
+            const prof = document.getElementById('btn-profile').getBoundingClientRect();
+            const sideCol = document.getElementById('side-col').getBoundingClientRect();
+            const sideSearch = document.getElementById('side-search');
+            const mainCol = document.getElementById('main-col').getBoundingClientRect();
+            const sendBtn = document.getElementById('btn-send').getBoundingClientRect();
+            return {
+              vw: window.innerWidth,
+              hdrLeft: Math.round(hdr.left),
+              hdrRight: Math.round(hdr.right),
+              hdrWidth: Math.round(hdr.width),
+              chatsRight: Math.round(chats.right),
+              badgeRight: Math.round(badge.right),
+              profRight: Math.round(prof.right),
+              sideLeft: Math.round(sideCol.left),
+              sideRight: Math.round(sideCol.right),
+              sideWidth: Math.round(sideCol.width),
+              searchHidden: window.getComputedStyle(sideSearch).display === 'none',
+              mainLeft: Math.round(mainCol.left),
+              mainRight: Math.round(mainCol.right),
+              sendRight: Math.round(sendBtn.right),
+              docOverflowX: document.documentElement.scrollWidth - window.innerWidth
+            };
+            """
+        )
+        self.assertLessEqual(res["hdrRight"], res["sideLeft"] + 1, f"Header rail must NOT overlap #side: {res}")
+        self.assertLessEqual(res["chatsRight"], res["hdrRight"], f"Chats icon must stay inside header rail: {res}")
+        self.assertLessEqual(res["badgeRight"], res["hdrRight"], f"Chats unread badge must stay unclipped inside header rail: {res}")
+        self.assertLessEqual(res["profRight"], res["hdrRight"], f"Profile icon must stay inside header rail: {res}")
+        self.assertTrue(res["searchHidden"], f"Collapsed #side search bar must stay hidden until hover: {res}")
+        self.assertLessEqual(res["sideRight"], res["mainLeft"] + 1, f"#side must NOT overlap #main: {res}")
+        self.assertLessEqual(res["mainRight"], res["vw"] + 1, f"#main must fit cleanly inside viewport width: {res}")
+        self.assertLessEqual(res["sendRight"], res["vw"] + 1, f"Send button must never clip past right edge: {res}")
+
+    def test_t5_21_instagram_modal_carousel_autostart_and_mute_isolation(self) -> None:
+        """Instagram profile modal must preserve .x5yr21d height:100% inside ._aatk (no black carousel/top-right arrow), auto-start first reel, and never toggle play/pause when clicking Mute."""
+        ig_css = (Path(__file__).resolve().parents[2] / "src" / "content" / "css" / "instagram.css").read_text(encoding="utf-8")
+        fixture_html = (
+            "<!doctype html><html><head><meta charset='utf-8'><style>"
+            "body{margin:0;height:800px;background:#111;}"
+            "div[role='dialog']{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;}"
+            ".x5yr21d{height:100%;}"
+            "._aatk{position:relative;width:340px;height:520px;}"
+            ".carousel-wrap{position:relative;width:100%;}"
+            ".slide-img{position:absolute;inset:0;width:100%;height:100%;background:#4a90e2;}"
+            "button._afxw{position:absolute;right:8px;top:50%;transform:translateY(-50%);width:30px;height:30px;border-radius:50%;}"
+            + ig_css
+            + "</style></head><body>"
+            "<div role='dialog'>"
+            "  <button id='outer-next' style='position:fixed;right:8px;top:50%;'><svg aria-label='Next'></svg></button>"
+            "  <article>"
+            "    <div class='_aatk'>"
+            "      <div id='carousel-inner' class='carousel-wrap x5yr21d' style='padding-bottom:125%;'>"
+            "        <div id='slide-1' class='slide-img'></div>"
+            "        <button id='inner-next' class='_afxw' aria-label='Next'>&gt;</button>"
+            "        <button id='native-audio' aria-label='Toggle audio' style='position:absolute;bottom:8px;right:8px;'><svg aria-label='Toggle audio'></svg></button>"
+            "        <video id='reel-v' src='data:video/mp4;base64,'></video>"
+            "      </div>"
+            "    </div>"
+            "    <div class='x1oa3qoh'><div id='info-col' class='x5yr21d'><section>Likes</section></div></div>"
+            "  </article>"
+            "</div>"
+            "<script type='module'>"
+            "import { initOptimizer } from '/src/content/optimizers/instagram.js';"
+            "import { initScrubberLoadbar } from '/src/content/core/scrubber-loadbar.js';"
+            "const v = document.getElementById('reel-v');"
+            "let paused = true;"
+            "let playCalls = 0;"
+            "let pauseCalls = 0;"
+            "Object.defineProperty(v, 'paused', { get: () => paused, configurable: true });"
+            "Object.defineProperty(v, 'ended', { get: () => false, configurable: true });"
+            "Object.defineProperty(v, 'readyState', { get: () => 2, configurable: true });"
+            "Object.defineProperty(v, 'currentTime', { get: () => 0, set: () => {}, configurable: true });"
+            "Object.defineProperty(v, 'duration', { get: () => 15, configurable: true });"
+            "v.play = () => { playCalls++; paused = false; v.dispatchEvent(new Event('play')); return Promise.resolve(); };"
+            "v.pause = () => { pauseCalls++; paused = true; v.dispatchEvent(new Event('pause')); };"
+            "const ctx = { initialSyncAccent: '#ff3366', isBgAudioFrame: false, isStandbyBgFrame: false, hasHost: (h) => h === 'instagram.com' };"
+            "const opt = initOptimizer(ctx);"
+            "document.addEventListener('click', (e) => opt.onDocumentClick(e));"
+            "initScrubberLoadbar(ctx);"
+            "window.dispatchEvent(new Event('resize'));"
+            "await new Promise((r) => setTimeout(r, 450));"
+            "const autoStarted = !paused && playCalls >= 1;"
+            "const playCallsBeforeMute = playCalls;"
+            "const pauseCallsBeforeMute = pauseCalls;"
+            "const muteBtn = document.querySelector('button[data-pm-ig-modal-mute=\"1\"]');"
+            "const mutedBefore = v.muted;"
+            "if (muteBtn) muteBtn.click();"
+            "await new Promise((r) => setTimeout(r, 150));"
+            "const boxRect = document.querySelector('._aatk').getBoundingClientRect();"
+            "const slideRect = document.getElementById('slide-1').getBoundingClientRect();"
+            "const innerNextRect = document.getElementById('inner-next').getBoundingClientRect();"
+            "const outerNextZ = Number(window.getComputedStyle(document.getElementById('outer-next')).zIndex) || 0;"
+            "window.__igModalV2Res = {"
+            "  autoStarted,"
+            "  mutedChanged: v.muted !== mutedBefore,"
+            "  stillPlayingAfterMute: !paused,"
+            "  pauseDeltaOnMute: pauseCalls - pauseCallsBeforeMute,"
+            "  playDeltaOnMute: playCalls - playCallsBeforeMute,"
+            "  boxHeight: Math.round(boxRect.height),"
+            "  slideHeight: Math.round(slideRect.height),"
+            "  innerNextCenterOffset: Math.round(Math.abs((innerNextRect.top + innerNextRect.height / 2) - (boxRect.top + boxRect.height / 2))),"
+            "  innerNextTopFromBox: Math.round(innerNextRect.top - boxRect.top),"
+            "  outerNextZ"
+            "};"
+            "</script></body></html>"
+        )
+        url = self.server.register_fixture("t5_21_ig_modal_fixes.html", fixture_html)
+        self.fx.reset_to_blank()
+        self.fx.set_viewport(420, 800)
+        self.fx.navigate(url)
+        res = self.fx.eval_async_js(
+            """
+            const deadline = Date.now() + 4000;
+            while (Date.now() < deadline && !window.__igModalV2Res) {
+              await new Promise((r) => setTimeout(r, 25));
+            }
+            return window.__igModalV2Res;
+            """
+        )
+        self.assertIsNotNone(res)
+        self.assertTrue(res["autoStarted"], f"First profile reel modal must auto-start cleanly: {res}")
+        self.assertTrue(res["mutedChanged"], f"Clicking mute button must toggle muted state: {res}")
+        self.assertTrue(res["stillPlayingAfterMute"], f"Clicking mute must NEVER pause a playing reel: {res}")
+        self.assertEqual(res["pauseDeltaOnMute"], 0, f"Clicking mute must produce 0 pause() calls: {res}")
+        self.assertGreater(res["slideHeight"], 300, f"Carousel slide inside ._aatk .x5yr21d must NOT collapse to 0px black screen: {res}")
+        self.assertGreater(res["innerNextTopFromBox"], 150, f"Carousel Next button must stay vertically centered, NOT cut off at top-right: {res}")
+        self.assertLessEqual(res["innerNextCenterOffset"], 10, f"Carousel Next button must align to vertical center of ._aatk: {res}")
+        self.assertGreaterEqual(res["outerNextZ"], 80, f"Outer dialog navigation arrows must have high z-index: {res}")
+
+    def test_t5_22_tiktok_profile_video_stacks_comments_below_full_width(self) -> None:
+        """TikTok profile video modal (DivBrowserModeContainer) must set data-pm-tiktok-view='video-detail' and stack comments full-width below the video instead of squeezing into a narrow icon sliver."""
+        tt_css = (Path(__file__).resolve().parents[2] / "src" / "content" / "css" / "tiktok.css").read_text(encoding="utf-8")
+        fixture_html = (
+            "<!doctype html><html><head><meta charset='utf-8'><style>"
+            "body{margin:0;width:100vw;height:800px;background:#000;}"
+            ".css-abc-DivBrowserModeContainer{display:flex;flex-direction:row;width:100vw;height:100vh;}"
+            ".css-abc-DivVideoContainer{flex:1 1 auto;background:#111;}"
+            ".css-abc-DivContentContainer{width:544px;flex:0 0 544px;background:#fff;}"
+            ".css-abc-DivCommentListContainer{width:544px;}"
+            + tt_css
+            + "</style></head><body>"
+            "<div id='browser-modal' class='css-abc-DivBrowserModeContainer'>"
+            "  <div id='video-col' class='css-abc-DivVideoContainer'><video></video></div>"
+            "  <div id='comments-col' class='css-abc-DivContentContainer'>"
+            "    <div class='css-abc-DivDescriptionWrapper'>Author caption &amp; audio</div>"
+            "    <div id='comment-list' class='css-abc-DivCommentListContainer'><div>User comment text</div></div>"
+            "  </div>"
+            "</div>"
+            "<script type='module'>"
+            "import { initOptimizer } from '/src/content/optimizers/tiktok.js';"
+            "const opt = initOptimizer({ state: {} });"
+            "opt.syncDomState(null);"
+            "const vidRect = document.getElementById('video-col').getBoundingClientRect();"
+            "const comRect = document.getElementById('comments-col').getBoundingClientRect();"
+            "const listRect = document.getElementById('comment-list').getBoundingClientRect();"
+            "window.__ttProfileVideoRes = {"
+            "  viewAttr: document.documentElement.getAttribute('data-pm-tiktok-view'),"
+            "  vw: window.innerWidth,"
+            "  vidWidth: Math.round(vidRect.width),"
+            "  vidBottom: Math.round(vidRect.bottom),"
+            "  comTop: Math.round(comRect.top),"
+            "  comLeft: Math.round(comRect.left),"
+            "  comWidth: Math.round(comRect.width),"
+            "  listWidth: Math.round(listRect.width)"
+            "};"
+            "</script></body></html>"
+        )
+        url = self.server.register_fixture("t5_22_tiktok_profile_video.html", fixture_html)
+        self.fx.reset_to_blank()
+        self.fx.set_viewport(420, 800)
+        self.fx.navigate(url)
+        res = self.fx.eval_async_js(
+            """
+            const deadline = Date.now() + 4000;
+            while (Date.now() < deadline && !window.__ttProfileVideoRes) {
+              await new Promise((r) => setTimeout(r, 25));
+            }
+            return window.__ttProfileVideoRes;
+            """
+        )
+        self.assertIsNotNone(res)
+        self.assertEqual(res["viewAttr"], "video-detail", f"TikTok profile video modal must set video-detail view: {res}")
+        self.assertGreaterEqual(res["vidWidth"], 400, f"Video stage must fill full sidebar width (no squeezed side column): {res}")
+        self.assertGreaterEqual(res["comTop"], res["vidBottom"] - 2, f"Comments panel must stack below video, never beside it: {res}")
+        self.assertGreaterEqual(res["comWidth"], 400, f"Comments panel must expand to full width below video: {res}")
+        self.assertEqual(res["comLeft"], 0, f"Comments panel must align at left=0: {res}")
+
+    def test_t5_23_gmail_2fa_parser_context_scoring_and_false_positive_rejection(self) -> None:
+        """Gmail 2FA extractor must pick true verification codes over earlier distractor IDs/zips/hex colors and return null for non-2FA emails."""
+        gmail_js = (Path(__file__).resolve().parents[2] / "src" / "shared" / "gmail-client.js").read_text(encoding="utf-8")
+        fixture_html = (
+            "<!doctype html><html><head><meta charset='utf-8'></head><body>"
+            "<script>" + gmail_js + "</script>"
+            "<script>"
+            "const api = window.FoxHubGmailClient;"
+            "const cases = ["
+            "  { name: 'google_g', s: 'Google Verification', b: 'G-619482 is your Google verification code.', exp: 'G-619482' },"
+            "  { name: 'distractor_account_zip_before_otp', s: 'Verify your login', b: 'Account 9482710 — Sent from San Francisco, CA 94107. Your verification code is 582914. Valid for 10 minutes.', exp: '582914' },"
+            "  { name: 'distractor_hex_ref_sha_before_otp', s: 'Sign-in verification', b: 'Style #1A2B3C Ref REF-2026-0041 (TLS13 / SHA256). Enter code: 774102', exp: '774102' },"
+            "  { name: 'instagram_reverse_label', s: '482910 is your Instagram code', b: 'Hi there, 482910 is your Instagram code. Sent from Menlo Park, CA 94025.', exp: '482910' },"
+            "  { name: 'discord_newline_otp', s: 'Verify Email Address', b: 'Your Discord verification code\\n\\n839201\\n\\n444 De Haro St, San Francisco, CA 94107', exp: '839201' },"
+            "  { name: 'split_6digit_otp', s: 'Verify your email', b: 'Use 123 456 to verify your account.', exp: '123456' },"
+            "  { name: 'steam_guard_alnum', s: 'Steam Guard', b: 'Your Steam Guard code is K7X9P', exp: 'K7X9P' },"
+            "  { name: 'steam_activation_key', s: 'Your Steam activation key', b: 'Redeem your game key: D96P-5HT9-QM3NJ-VS89-CT8B', exp: 'D96P-5HT9-QM3NJ-VS89-CT8B' },"
+            "  { name: 'labeled_4digit_pin', s: 'Login PIN', b: 'Your one-time passcode is 4829.', exp: '4829' },"
+            "  { name: 'reject_order_confirmation_zip_promo', s: 'Order confirmation #408219', b: 'Thank you for your order! Confirm shipping: 1600 Amphitheatre Pkwy, Mountain View, CA 94043. Use promo code SAVE20.', exp: null },"
+            "  { name: 'reject_security_alert_no_code', s: 'Security alert: New login to your account', b: 'New sign-in on Windows Win64 Chrome130 from Mountain View, CA 94043 at 14:32. Ref 882910.', exp: null },"
+            "  { name: 'reject_newsletter_error_code_zip', s: 'Weekly Digest: Key takeaways from VS Code 1.98', b: 'Explore source code commit 8a4f2c1 and error code 50012. © 2026 Acme Inc, San Francisco, CA 94105.', exp: null },"
+            "  { name: 'reject_footer_zip_even_with_verify_word', s: 'Confirm your subscription', b: 'Click the link to confirm your newsletter. © 2026 Example LLC, 123 Main St, New York, NY 10001.', exp: null }"
+            "];"
+            "const printHtml = '<div class=\"bodycontainer\"><div class=\"maincontent\"><table class=\"message\"><tbody><tr><td>Header</td></tr><tr><td><table><tr><td>Your verification code</td><td>648291</td></tr></table></td></tr></tbody></table></div></div>';"
+            "const parsedPrint = api.sanitizeGmailPrintHtml(printHtml, 'Sign in');"
+            "window.__otpTestRes = {"
+            "  results: cases.map((c) => ({ name: c.name, got: api.extractVerificationCode(c.s, c.b), exp: c.exp })),"
+            "  printTableOtp: parsedPrint && parsedPrint.otpCode"
+            "};"
+            "</script></body></html>"
+        )
+        url = self.server.register_fixture("t5_23_gmail_2fa_parser.html", fixture_html)
+        self.fx.reset_to_blank()
+        self.fx.navigate(url)
+        res = self.fx.eval_js("return window.__otpTestRes;")
+        self.assertIsNotNone(res)
+        for row in res["results"]:
+            self.assertEqual(row["got"], row["exp"], f"OTP case '{row['name']}' failed: got {row['got']!r}, expected {row['exp']!r}")
+        self.assertEqual(res["printTableOtp"], "648291", f"HTML table cell boundary OTP extraction failed: {res}")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -274,9 +274,9 @@
         const detectedOtp =
           fullContent.otpCode ||
           (gmailApi && gmailApi.extractVerificationCode(msgObj.subject, st.activeReaderMessage.fullText)) ||
-          initialOtp;
+          (fullContent.plainText ? null : initialOtp);
+        msgObj.otpCode = detectedOtp || null;
         if (detectedOtp) {
-          msgObj.otpCode = detectedOtp;
           if (otpBtn) {
             otpBtn.textContent = `Copy Code: ${detectedOtp}`;
             otpBtn.setAttribute('data-otp', detectedOtp);

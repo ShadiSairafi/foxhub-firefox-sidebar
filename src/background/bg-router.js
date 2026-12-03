@@ -625,7 +625,7 @@
           const appVersion =
             (typeof browser !== 'undefined' && browser.runtime && typeof browser.runtime.getManifest === 'function'
               ? browser.runtime.getManifest()?.version
-              : null) || '2.8.1';
+              : null) || '2.8.2';
           return Promise.resolve({
             ok: true,
             payload: schema.buildSettingsExportPayload(bg.state.currentSettings, { appVersion })
