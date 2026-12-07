@@ -426,13 +426,232 @@
     box-sizing: border-box !important;
   }
 
-  /* TikTok Profile / Explore Video Detail Modal (DivBrowserModeContainer & /@user/video/...)
-     On narrow sidebars, stack the video stage (100% width) ABOVE the comments/info panel (100% width)
-     instead of squeezing the right-side comment column into a broken 50px strip of icons! */
-  @media (max-width: 780px) {
-    div[class*="DivBrowserModeContainer"],
-    html[data-pm-tiktok-view="video-detail"] div[class*="DivBrowserModeContainer"],
-    html[data-pm-tiktok-view="video-detail"] div[class*="DivShareLayoutContentV2"] {
+  /* TikTok Profile / Explore Video Detail — Custom Full-Width Video + Slide-Up Chat Drawer
+     Works structurally via [data-pm-tt-modal-root] / [data-pm-tt-video-pane] / [data-pm-tt-comments-pane]
+     independent of TikTok's rotating hashed class names, PLUS legacy DivBrowserModeContainer fallback! */
+  @media (max-width: 820px) {
+    html[data-pm-tt-custom-chat="1"] [data-pm-tt-modal-root="1"] {
+      position: relative !important;
+      display: flex !important;
+      flex-direction: row !important;
+      width: 100vw !important;
+      max-width: 100vw !important;
+      min-width: 0 !important;
+      height: 100vh !important;
+      max-height: 100vh !important;
+      overflow: hidden !important;
+      box-sizing: border-box !important;
+    }
+
+    html[data-pm-tt-custom-chat="1"] [data-pm-tt-video-pane="1"] {
+      position: relative !important;
+      flex: 1 1 100% !important;
+      width: 100vw !important;
+      max-width: 100vw !important;
+      min-width: 0 !important;
+      height: 100vh !important;
+      max-height: 100vh !important;
+      box-sizing: border-box !important;
+    }
+
+    html[data-pm-tt-custom-chat="1"] [data-pm-tt-comments-pane="1"] {
+      position: fixed !important;
+      left: 0 !important;
+      right: 0 !important;
+      bottom: 0 !important;
+      top: auto !important;
+      width: 100vw !important;
+      min-width: 100vw !important;
+      max-width: 100vw !important;
+      height: 62vh !important;
+      max-height: 62vh !important;
+      min-height: 0 !important;
+      margin: 0 !important;
+      padding: 10px 14px 66px 14px !important;
+      box-sizing: border-box !important;
+      overflow-y: auto !important;
+      overflow-x: hidden !important;
+      display: flex !important;
+      flex-direction: column !important;
+      align-items: stretch !important;
+      justify-content: flex-start !important;
+      background: #14151a !important;
+      color: #f4f5f8 !important;
+      border-top: 1px solid rgba(255, 255, 255, 0.1) !important;
+      z-index: 2147483641 !important;
+      transform: translateY(115%) !important;
+      opacity: 0 !important;
+      pointer-events: none !important;
+      transition: none !important;
+      box-shadow: 0 -14px 36px rgba(0, 0, 0, 0.55) !important;
+    }
+
+    html[data-pm-tt-custom-chat="1"][data-pm-tt-chat-anim="1"] [data-pm-tt-comments-pane="1"] {
+      transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease !important;
+    }
+
+    html[data-pm-tt-custom-chat="1"][data-pm-tt-chat-theme="light"] [data-pm-tt-comments-pane="1"] {
+      background: #ffffff !important;
+      color: #161823 !important;
+      border-top: 1px solid rgba(22, 24, 35, 0.1) !important;
+      box-shadow: 0 -12px 32px rgba(0, 0, 0, 0.22) !important;
+    }
+
+    html[data-pm-tt-custom-chat="1"][data-pm-tt-chat-open="1"] [data-pm-tt-comments-pane="1"] {
+      transform: translateY(0) !important;
+      opacity: 1 !important;
+      pointer-events: auto !important;
+    }
+
+    html[data-pm-tt-custom-chat="1"] [data-pm-tt-comments-pane="1"] > div,
+    html[data-pm-tt-custom-chat="1"] [data-pm-tt-comments-pane="1"] [data-e2e="comment-list"],
+    html[data-pm-tt-custom-chat="1"] [data-pm-tt-comments-pane="1"] [data-e2e="browse-comment-list"],
+    html[data-pm-tt-custom-chat="1"] [data-pm-tt-comments-pane="1"] div[class*="DivCommentListContainer"],
+    html[data-pm-tt-custom-chat="1"] [data-pm-tt-comments-pane="1"] div[class*="DivCommentItemContainer"],
+    html[data-pm-tt-custom-chat="1"] [data-pm-tt-comments-pane="1"] div[class*="DivDescriptionWrapper"],
+    html[data-pm-tt-custom-chat="1"] [data-pm-tt-comments-pane="1"] div[class*="DivMainContent"],
+    html[data-pm-tt-custom-chat="1"] [data-pm-tt-comments-pane="1"] div[class*="DivCopyLinkContainer"],
+    html[data-pm-tt-custom-chat="1"] [data-pm-tt-comments-pane="1"] div[class*="DivBottomCommentContainer"] {
+      width: 100% !important;
+      max-width: 100% !important;
+      min-width: 0 !important;
+      box-sizing: border-box !important;
+    }
+
+    html[data-pm-tt-custom-chat="1"] [data-pm-tt-comments-pane="1"] p,
+    html[data-pm-tt-custom-chat="1"] [data-pm-tt-comments-pane="1"] span {
+      white-space: normal !important;
+      overflow-wrap: anywhere !important;
+      word-break: break-word !important;
+    }
+
+    #pm-tt-chat-backdrop {
+      position: fixed !important;
+      inset: 0 !important;
+      background: rgba(0, 0, 0, 0.48) !important;
+      backdrop-filter: blur(2px) !important;
+      z-index: 2147483639 !important;
+      opacity: 0 !important;
+      pointer-events: none !important;
+      transition: none !important;
+    }
+    html[data-pm-tt-custom-chat="1"][data-pm-tt-chat-anim="1"] #pm-tt-chat-backdrop {
+      transition: opacity 0.2s ease !important;
+    }
+    html[data-pm-tt-custom-chat="1"][data-pm-tt-chat-open="1"] #pm-tt-chat-backdrop {
+      opacity: 1 !important;
+      pointer-events: auto !important;
+    }
+
+    #pm-tt-chat-sheet-header {
+      position: fixed !important;
+      left: 0 !important;
+      right: 0 !important;
+      bottom: 62vh !important;
+      height: 50px !important;
+      width: 100vw !important;
+      box-sizing: border-box !important;
+      padding: 6px 14px 8px 14px !important;
+      border-radius: 18px 18px 0 0 !important;
+      background: #1b1c23 !important;
+      color: #ffffff !important;
+      border-top: 1px solid rgba(255, 255, 255, 0.14) !important;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+      display: flex !important;
+      flex-direction: column !important;
+      align-items: stretch !important;
+      justify-content: space-between !important;
+      z-index: 2147483642 !important;
+      transform: translateY(calc(62vh + 64px)) !important;
+      opacity: 0 !important;
+      pointer-events: none !important;
+      transition: none !important;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+    }
+    html[data-pm-tt-custom-chat="1"][data-pm-tt-chat-anim="1"] #pm-tt-chat-sheet-header {
+      transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease !important;
+    }
+    html[data-pm-tt-custom-chat="1"][data-pm-tt-chat-theme="light"] #pm-tt-chat-sheet-header {
+      background: #f8f8fa !important;
+      color: #161823 !important;
+      border-top: 1px solid rgba(22, 24, 35, 0.1) !important;
+      border-bottom: 1px solid rgba(22, 24, 35, 0.08) !important;
+    }
+    html[data-pm-tt-custom-chat="1"][data-pm-tt-chat-open="1"] #pm-tt-chat-sheet-header {
+      transform: translateY(0) !important;
+      opacity: 1 !important;
+      pointer-events: auto !important;
+    }
+    #pm-tt-chat-sheet-header .pm-tt-sheet-pill {
+      width: 38px !important;
+      height: 4px !important;
+      border-radius: 99px !important;
+      background: rgba(255, 255, 255, 0.28) !important;
+      margin: 0 auto 4px auto !important;
+    }
+    html[data-pm-tt-custom-chat="1"][data-pm-tt-chat-theme="light"] #pm-tt-chat-sheet-header .pm-tt-sheet-pill {
+      background: rgba(22, 24, 35, 0.22) !important;
+    }
+    #pm-tt-chat-sheet-header .pm-tt-sheet-row {
+      display: flex !important;
+      align-items: center !important;
+      justify-content: space-between !important;
+    }
+    #pm-tt-chat-sheet-header .pm-tt-sheet-title {
+      font-size: 14px !important;
+      font-weight: 700 !important;
+      letter-spacing: -0.01em !important;
+    }
+    #pm-tt-chat-sheet-header .pm-tt-sheet-close {
+      width: 28px !important;
+      height: 28px !important;
+      border-radius: 50% !important;
+      border: 0 !important;
+      background: rgba(255, 255, 255, 0.12) !important;
+      color: inherit !important;
+      display: flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+      cursor: pointer !important;
+      padding: 0 !important;
+    }
+    html[data-pm-tt-custom-chat="1"][data-pm-tt-chat-theme="light"] #pm-tt-chat-sheet-header .pm-tt-sheet-close {
+      background: rgba(22, 24, 35, 0.08) !important;
+    }
+
+    #pm-tt-chat-toggle-btn {
+      position: fixed !important;
+      right: 14px !important;
+      bottom: 84px !important;
+      height: 36px !important;
+      padding: 0 13px !important;
+      border-radius: 999px !important;
+      border: 1px solid rgba(255, 255, 255, 0.24) !important;
+      background: rgba(20, 22, 30, 0.78) !important;
+      backdrop-filter: blur(12px) saturate(140%) !important;
+      color: #ffffff !important;
+      font: 600 13px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+      display: inline-flex !important;
+      align-items: center !important;
+      gap: 6px !important;
+      cursor: pointer !important;
+      z-index: 2147483640 !important;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45) !important;
+      transition: transform 0.16s ease, opacity 0.16s ease !important;
+    }
+    #pm-tt-chat-toggle-btn:hover {
+      transform: translateY(-1px) scale(1.03) !important;
+      background: rgba(254, 44, 85, 0.9) !important;
+      border-color: rgba(255, 255, 255, 0.36) !important;
+    }
+    html[data-pm-tt-custom-chat="1"][data-pm-tt-chat-open="1"] #pm-tt-chat-toggle-btn {
+      opacity: 0 !important;
+      pointer-events: none !important;
+    }
+
+    /* Fallback vertical stack if DivBrowserModeContainer renders before JS structural tagging runs */
+    html:not([data-pm-tt-custom-chat="1"]) div[class*="DivBrowserModeContainer"],
+    html[data-pm-tiktok-view="video-detail"]:not([data-pm-tt-custom-chat="1"]) div[class*="DivShareLayoutContentV2"] {
       display: flex !important;
       flex-direction: column !important;
       align-items: stretch !important;
@@ -447,8 +666,7 @@
       box-sizing: border-box !important;
     }
 
-    div[class*="DivBrowserModeContainer"] div[class*="DivVideoContainer"],
-    html[data-pm-tiktok-view="video-detail"] div[class*="DivVideoContainer"] {
+    html:not([data-pm-tt-custom-chat="1"]) div[class*="DivBrowserModeContainer"] div[class*="DivVideoContainer"] {
       position: relative !important;
       flex: 0 0 auto !important;
       width: 100% !important;
@@ -460,8 +678,7 @@
       box-sizing: border-box !important;
     }
 
-    div[class*="DivBrowserModeContainer"] div[class*="DivContentContainer"],
-    html[data-pm-tiktok-view="video-detail"] div[class*="DivContentContainer"] {
+    html:not([data-pm-tt-custom-chat="1"]) div[class*="DivBrowserModeContainer"] div[class*="DivContentContainer"] {
       position: relative !important;
       flex: 0 0 auto !important;
       width: 100% !important;
@@ -475,24 +692,6 @@
       align-items: stretch !important;
       justify-content: flex-start !important;
       padding: 12px 14px 72px 14px !important;
-      box-sizing: border-box !important;
-    }
-
-    div[class*="DivBrowserModeContainer"] div[class*="DivContentContainer"] > div,
-    div[class*="DivBrowserModeContainer"] div[class*="DivCommentListContainer"],
-    div[class*="DivBrowserModeContainer"] div[class*="DivCommentItemContainer"],
-    div[class*="DivBrowserModeContainer"] div[class*="DivDescriptionWrapper"],
-    div[class*="DivBrowserModeContainer"] div[class*="DivMainContent"],
-    div[class*="DivBrowserModeContainer"] div[class*="DivCopyLinkContainer"],
-    div[class*="DivBrowserModeContainer"] div[class*="DivBottomCommentContainer"],
-    html[data-pm-tiktok-view="video-detail"] div[class*="DivCommentListContainer"],
-    html[data-pm-tiktok-view="video-detail"] div[class*="DivCommentItemContainer"] {
-      width: 100% !important;
-      max-width: 100% !important;
-      min-width: 0 !important;
-      height: auto !important;
-      max-height: none !important;
-      overflow: visible !important;
       box-sizing: border-box !important;
     }
   }

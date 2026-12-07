@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <a href="https://addons.mozilla.org/firefox/addon/foxhub-firefox-sidebar/"><strong>Install on Firefox Add-ons (AMO)</strong></a> · <strong>v2.8.2</strong> · <strong>100% Local &amp; Open Source (MPL-2.0)</strong>
+  <a href="https://addons.mozilla.org/firefox/addon/foxhub-firefox-sidebar/"><strong>Install on Firefox Add-ons (AMO)</strong></a> · <strong>v2.8.3</strong> · <strong>100% Local &amp; Open Source (MPL-2.0)</strong>
 </p>
 
 **FoxHub** is a local multi-account Gmail inbox and Opera GX-style social, AI & media sidebar web panel built for Firefox.
@@ -33,15 +33,17 @@ Instead of keeping ten pinned tabs open just to grab login verification codes, r
 * **Seamless Background Audio Keep-Alive:** Keeps **Spotify** (with gapless playlist transitions, forward-only timestamp continuity, and multi-minute anti-throttling), **YouTube**, and **SoundCloud** playing smoothly even when FoxHub is closed or Firefox is minimized.
 * **Redesigned Searchable Settings, Backup/Restore & `userChrome.css` Helper:** Live-searchable categorized Settings (unified between sidebar drawer and full Options page), JSON export/import backup & restore, optional Firefox `userChrome.css` presets, customizable global & per-app keyboard shortcuts, Quick Mute timers (`15m`, `1h`, `8h`, `24h`), and **True Night OLED (`#000`)** + 8 warm themes & custom wallpapers.
 
-## What's New in v2.8.2
+## What's New in v2.8.3
 
-* **WhatsApp Web Narrow Sidebar Alignment:** Compacted the leftmost icon rail (Chats, Status, Channels, Communities, Profile) cleanly to `56px` with centered icons and unclipped unread badges so it never overflows onto `#side`, compacted the collapsed avatar rail to `64px` (hiding the collapsed search bar until hover), and switched `#main` to flexible `flex: 1 1 0%` sizing so chat headers and the Send button never clip on the right.
-* **Instagram Profile Carousels, Auto-Start, Navigation & Mute Fix:** Scoped modal `height: auto` rules strictly to the comments column (fixing solid black first carousel slides, cut-off top-right carousel `>` arrows, and cut-off top-center native play triangles), auto-started newly opened/navigated profile modal reels cleanly, kept outer/inner left-right arrows centered and unobstructed, excluded `/stories` from the reel scrubber, and isolated the custom mute button so toggling mute never auto-pauses or auto-starts playback.
-* **TikTok Profile Video Comments Layout:** Added a dedicated `video-detail` view state and stacked `DivBrowserModeContainer` vertically on narrow sidebars so profile/explore videos fill `100%` width cleanly at the top with full-width readable comments underneath (replacing the squeezed 50px right-side icon strip).
-* **Context-Scored Gmail 2FA / OTP Extractor:** Replaced first-match token grabbing with a context-weighted candidate scorer that strips URLs, hex colors (`#1A2B3C`), ZIP codes (`CA 94107`), order/invoice/reference IDs, promo/error codes, phone numbers, dates, and technical tokens (`SHA256`, `TLS13`, `WIN64`), preserves HTML table cell boundaries in Gmail Print View, and clears stale snippet false-positives once full message content loads.
+* **Strict Normal-Tab & Google Account Switcher Isolation:** Fixed an isolation leak where clicking another Google account inside `ogs.google.com` / `AccountChooser` dropdowns on normal browser tabs (e.g., Gemini, Gmail, YouTube, Drive) loaded the page inside the tiny popup box and errored out. Now restricted strictly to FoxHub frames (depth ≥ 2 grandchild check + trusted `PM_IS_FOXHUB_FRAME` background verification), cleans up pasted `#pm-sidebar` links opened in normal tabs, and tightens `webRequest` isolation against normal-tab Service Workers and other extensions.
+* **WhatsApp Web Image Sending, Zero-Snap Layout & Media Preview Fixes:** Bypassed `*.whatsapp.net` media upload endpoints (`mmg.whatsapp.net`, `media-*.cdn.whatsapp.net`) and CORS `OPTIONS` preflights so photo/video uploads never receive injected cookies or altered `Sec-Fetch-Site` headers; fixed hidden/off-screen Media Preview editors and `"Drag file here"` dropzones; eliminated the no-chat empty right column and chat-open half-width snap via structural role tagging and overlay `#side:hover`; added `clipboard-read *` to embedded iframes; and lifted the floating `^ Nav` pill (`bottom: 66px`) above the Send/Mic button on messaging & AI apps.
+* **TikTok Custom Slide-Up Comments Drawer:** Replaced fragile class-name matching with structural DOM detection immune to TikTok's hashed classes. Profile videos now play at full sidebar width with a floating glassmorphic **`💬 <count>`** pill that smoothly slides up a full-width, theme-matched bottom sheet exposing native comments, replies, likes, and `Add comment...` (zero initial mount flash, closes via `×`, backdrop click, or `Escape`, and hides the video scrubber while open).
+* **Instagram Live 2026 Carousel & Modal Polish:** Stopped StyleX `.x1oa3qoh` / `.x5yr21d` and direct-child `article > div` rules from collapsing carousels without `._aatk` to a `0px` black box with a cut-off top-right arrow, and added `box-sizing: border-box` so footer bookmark/save icons sit cleanly unclipped.
 
 <details>
-<summary>Previous Releases (v2.8.1, v2.8.0, v2.7.9 &amp; earlier)</summary>
+<summary>Previous Releases (v2.8.2, v2.8.1, v2.8.0 &amp; earlier)</summary>
+
+* **v2.8.2:** WhatsApp leftmost icon rail alignment (`56px` rail + `64px` avatar rail + flexible `#main`), Instagram profile modal carousel/auto-start/mute isolation fixes, TikTok `video-detail` stacked comments layout, and context-scored Gmail 2FA/OTP code extractor (rejecting URLs, hex colors, ZIPs, order/ref IDs, and technical tokens).
 
 * **v2.8.1:** WhatsApp Web (and Telegram / Discord) login session stability (excluded messaging apps from 24h stale HTML shell caching, stopped cross-injecting normal-tab `wa_ul` cookies, preserved `CacheStorage`, requested `navigator.storage.persist()`, raised keep-alive pool cap `4` → `6` with messaging priority) and strict sidebar-only `onHeadersReceived` header isolation so normal tabs (e.g., Google AI Studio) stay untouched.
 * **v2.8.0:** Mini "Now Playing" bar with top break-line movable scrubber, persistent per-app volume slider & mute/restore, paused-only `×` close button; major Spotify close/reopen & multi-minute background audio stability overhaul; selected-app audio priority; 11 new built-in app presets (21 total); `Ctrl+K` Quick Switcher; right-click *"Open in FoxHub Sidebar"*; searchable unified Settings with JSON Backup/Restore & `userChrome.css` presets; Instagram profile reel modal scrubber & no-sound fixes; modular ES architecture.
@@ -82,7 +84,7 @@ Install or inspect [`foxhub-firefox.xpi`](foxhub-firefox.xpi) / [`foxhub-firefox
 │   └── shared/             # Schema, shared Settings UI, themes, Gmail client & 21-app catalog
 ├── tests/                  # 5-tier automated Firefox E2E, adversarial hardening & AMO lint suite
 ├── demo/                   # Demo video (.mp4) and preview (.gif)
-├── manifest.json           # Firefox WebExtension manifest (v2.8.2)
+├── manifest.json           # Firefox WebExtension manifest (v2.8.3)
 ├── PRIVACY.md              # Local-first privacy policy
 └── LICENSE                 # Mozilla Public License 2.0 (MPL-2.0)
 ```

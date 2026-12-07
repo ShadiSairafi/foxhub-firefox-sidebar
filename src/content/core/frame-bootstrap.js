@@ -28,11 +28,37 @@ export async function bootstrapFoxHubFrame(seed = null) {
 
   const ctx = initFrameContext(seed);
   ctx.parseClockDuration = parseClockDuration;
+  const verifyFoxHubHost = async () => {
+    if (seed && typeof seed.verifiedFoxHubHost === 'boolean') return seed.verifiedFoxHubHost;
+    try {
+      if (typeof browser !== 'undefined' && browser.runtime && typeof browser.runtime.sendMessage === 'function') {
+        const resp = await browser.runtime.sendMessage({ type: 'PM_IS_FOXHUB_FRAME' });
+        return Boolean(resp && resp.isFoxHub === true);
+      }
+    } catch (_) {}
+    return false;
+  };
+
   if (!ctx.isFoxHubContext && ctx.isGoogleAccountWidgetIframe) {
-    ctx.setupSmartAccountSwitchAndLinkHandler();
+    // Only intercept Google's ogs.google.com / AccountChooser dropdown when hosted inside FoxHub — NEVER in normal tabs!
+    if (await verifyFoxHubHost()) {
+      ctx.setupSmartAccountSwitchAndLinkHandler();
+    }
     return;
   }
   if (!ctx.isFoxHubContext) return;
+
+  if (ctx.isPocketMailSidebarTop && window.name !== 'pm-opera-sidebar') {
+    const insideFoxHub = await verifyFoxHubHost();
+    if (!insideFoxHub) {
+      try {
+        window.sessionStorage.removeItem('__pm_foxhub_frame');
+      } catch (_) {}
+      document.getElementById('pm-frame-base-css')?.remove();
+      document.getElementById('pm-frame-app-css')?.remove();
+      return;
+    }
+  }
 
   if (ctx.isSwBootstrap) {
     ensureXDarkCookie(ctx);

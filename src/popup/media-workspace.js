@@ -302,7 +302,7 @@
       iframe.setAttribute('allowfullscreen', 'true');
       iframe.setAttribute(
         'allow',
-        'autoplay *; encrypted-media *; clipboard-write *; picture-in-picture *; microphone; camera; fullscreen *'
+        'autoplay *; encrypted-media *; clipboard-read *; clipboard-write *; picture-in-picture *; microphone; camera; fullscreen *'
       );
 
       entry = {
@@ -1320,20 +1320,28 @@
     if (!data) return false;
 
     if (data.type === 'PM_FRAME_NAVIGATE_ACTIVE' && data.url) {
+      let safeNavUrl = '';
+      try {
+        const parsedNav = new URL(String(data.url));
+        if (parsedNav.protocol === 'http:' || parsedNav.protocol === 'https:') {
+          safeNavUrl = parsedNav.href;
+        }
+      } catch (_) {}
+      if (!safeNavUrl) return true;
       const targetEntry = sourceEntry || P.getActivePoolEntry();
       const appId = targetEntry?.appId || st.activeRailAppId;
       const app = mediaApi?.getAppById(appId, st.appSettings);
       if (targetEntry && targetEntry.frame) {
         targetEntry.loaded = false;
         targetEntry.lastNavAt = Date.now();
-        targetEntry.currentUrl = data.url;
-        st.activeMediaUrl = data.url;
+        targetEntry.currentUrl = safeNavUrl;
+        st.activeMediaUrl = safeNavUrl;
         if (app && appId === st.activeRailAppId) {
           P.showMediaBrandLoader(app, targetEntry.frame);
           const loaderTitleEl = document.getElementById('pm-media-loader-title');
           if (loaderTitleEl && data.title) loaderTitleEl.textContent = data.title;
         }
-        targetEntry.frame.src = data.url;
+        targetEntry.frame.src = safeNavUrl;
       }
       return true;
     }

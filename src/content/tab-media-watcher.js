@@ -6,7 +6,7 @@
   const topW = window.top, isTop = topW === window.self, isChild = !isTop && window.parent === topW;
   const host = (location.hostname || '').toLowerCase(), path = location.pathname || '/';
   const has = (s) => host === s || host.endsWith('.' + s);
-  const isAcct = !isTop && (host === 'ogs.google.com' || (host === 'accounts.google.com' && path.includes('/AccountChooser')));
+  const isAcct = !isTop && !isChild && (host === 'ogs.google.com' || (host === 'accounts.google.com' && path.includes('/AccountChooser')));
   const isSbTop = isTop && (location.hash.includes('pm-sidebar') || window.name === 'pm-opera-sidebar');
 
   const rawN = typeof window.name === 'string' ? window.name : '', mi = rawN.search(/__pm(?:t|a|ua)=/), pmt = rawN.indexOf('__pmt=');
@@ -20,7 +20,7 @@
     else if (isChild && sessionStorage.getItem('__pm_foxhub_frame') === '1') isFH = true;
   } catch (_) {}
 
-  // Normal tabs: passive tab-audio watcher only, exit immediately
+  // Normal tabs: passive watcher only
   if (!isFH && !isAcct) {
     if (!isTop && !isChild) return;
     let lastAt = 0, stopT = null;

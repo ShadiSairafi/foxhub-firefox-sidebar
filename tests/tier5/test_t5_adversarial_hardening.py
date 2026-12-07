@@ -3239,16 +3239,21 @@ class TestTier5AdversarialHardening(FoxHubE2EBase):
             "  </div>"
             "  <div class='wa-rail-col'><button id='btn-profile' class='wa-icon-btn' aria-label='Profile'>P</button></div>"
             "</header>"
-            "<div id='side-col'><div id='side'>"
+            "<div id='side-col'><div class='nested-side'><div id='side'>"
             "  <div id='side-search' class='wa-search-row'><button aria-label='Search'>Q</button></div>"
             "  <div id='pane-side'><div role='gridcell'><div><div><div><div>AV</div></div><div>Chat Name</div></div></div></div></div>"
-            "</div></div>"
-            "<div id='main-col'><div id='main'>"
+            "</div></div></div>"
+            "<div id='main-col'><div class='nested-main' style='width:70%;'><div id='main'>"
             "  <header><span>The family</span><span id='main-menu'>...</span></header>"
             "  <div>Message body</div>"
             "  <footer><span>Input</span><button id='btn-send'>Send</button></footer>"
-            "</div></div>"
-            "</div></div></div></body></html>"
+            "</div></div></div>"
+            "<div id='renamed-empty-slot' class='wa-unknown-slot' style='flex:0 0 180px;'></div>"
+            "</div></div></div>"
+            "<script type='module'>"
+            "import { initOptimizer } from '/src/content/optimizers/whatsapp.js';"
+            "const opt = initOptimizer(); opt.syncDomState();"
+            "</script></body></html>"
         )
         url = self.server.register_fixture("t5_20_whatsapp_rail.html", fixture_html)
         self.fx.reset_to_blank()
@@ -3262,8 +3267,9 @@ class TestTier5AdversarialHardening(FoxHubE2EBase):
             const prof = document.getElementById('btn-profile').getBoundingClientRect();
             const sideCol = document.getElementById('side-col').getBoundingClientRect();
             const sideSearch = document.getElementById('side-search');
-            const mainCol = document.getElementById('main-col').getBoundingClientRect();
+            const mainEl = document.getElementById('main').getBoundingClientRect();
             const sendBtn = document.getElementById('btn-send').getBoundingClientRect();
+            const emptySlot = document.getElementById('renamed-empty-slot');
             return {
               vw: window.innerWidth,
               hdrLeft: Math.round(hdr.left),
@@ -3276,19 +3282,23 @@ class TestTier5AdversarialHardening(FoxHubE2EBase):
               sideRight: Math.round(sideCol.right),
               sideWidth: Math.round(sideCol.width),
               searchHidden: window.getComputedStyle(sideSearch).display === 'none',
-              mainLeft: Math.round(mainCol.left),
-              mainRight: Math.round(mainCol.right),
+              emptySlotHidden: window.getComputedStyle(emptySlot).display === 'none',
+              mainLeft: Math.round(mainEl.left),
+              mainRight: Math.round(mainEl.right),
+              mainWidth: Math.round(mainEl.width),
               sendRight: Math.round(sendBtn.right),
               docOverflowX: document.documentElement.scrollWidth - window.innerWidth
             };
             """
         )
+        self.assertTrue(res["emptySlotHidden"], f"Renamed WhatsApp empty placeholder column must be hidden: {res}")
         self.assertLessEqual(res["hdrRight"], res["sideLeft"] + 1, f"Header rail must NOT overlap #side: {res}")
         self.assertLessEqual(res["chatsRight"], res["hdrRight"], f"Chats icon must stay inside header rail: {res}")
         self.assertLessEqual(res["badgeRight"], res["hdrRight"], f"Chats unread badge must stay unclipped inside header rail: {res}")
         self.assertLessEqual(res["profRight"], res["hdrRight"], f"Profile icon must stay inside header rail: {res}")
         self.assertTrue(res["searchHidden"], f"Collapsed #side search bar must stay hidden until hover: {res}")
         self.assertLessEqual(res["sideRight"], res["mainLeft"] + 1, f"#side must NOT overlap #main: {res}")
+        self.assertGreaterEqual(res["mainWidth"], 295, f"#main must populate 100% remaining width immediately despite nested 70% wrapper: {res}")
         self.assertLessEqual(res["mainRight"], res["vw"] + 1, f"#main must fit cleanly inside viewport width: {res}")
         self.assertLessEqual(res["sendRight"], res["vw"] + 1, f"Send button must never clip past right edge: {res}")
 
@@ -3309,6 +3319,12 @@ class TestTier5AdversarialHardening(FoxHubE2EBase):
             "<div role='dialog'>"
             "  <button id='outer-next' style='position:fixed;right:8px;top:50%;'><svg aria-label='Next'></svg></button>"
             "  <article>"
+            "    <div class='x1oa3qoh' style='position:relative;height:376px;width:100%;'>"
+            "      <div id='no-aatk-carousel' class='x5yr21d' style='position:relative;width:100%;'>"
+            "        <div class='_aagv' style='position:relative;width:100%;height:100%;'><div id='no-aatk-slide' style='position:absolute;inset:0;background:#9b59b6;'></div></div>"
+            "        <button id='no-aatk-next' class='_afxw' aria-label='Next'>&gt;</button>"
+            "      </div>"
+            "    </div>"
             "    <div class='_aatk'>"
             "      <div id='carousel-inner' class='carousel-wrap x5yr21d' style='padding-bottom:125%;'>"
             "        <div id='slide-1' class='slide-img'></div>"
@@ -3350,6 +3366,8 @@ class TestTier5AdversarialHardening(FoxHubE2EBase):
             "const boxRect = document.querySelector('._aatk').getBoundingClientRect();"
             "const slideRect = document.getElementById('slide-1').getBoundingClientRect();"
             "const innerNextRect = document.getElementById('inner-next').getBoundingClientRect();"
+            "const noAatkWrap = document.getElementById('no-aatk-carousel').getBoundingClientRect();"
+            "const noAatkNext = document.getElementById('no-aatk-next').getBoundingClientRect();"
             "const outerNextZ = Number(window.getComputedStyle(document.getElementById('outer-next')).zIndex) || 0;"
             "window.__igModalV2Res = {"
             "  autoStarted,"
@@ -3359,6 +3377,8 @@ class TestTier5AdversarialHardening(FoxHubE2EBase):
             "  playDeltaOnMute: playCalls - playCallsBeforeMute,"
             "  boxHeight: Math.round(boxRect.height),"
             "  slideHeight: Math.round(slideRect.height),"
+            "  noAatkWrapH: Math.round(noAatkWrap.height),"
+            "  noAatkNextTopOffset: Math.round(noAatkNext.top - noAatkWrap.top),"
             "  innerNextCenterOffset: Math.round(Math.abs((innerNextRect.top + innerNextRect.height / 2) - (boxRect.top + boxRect.height / 2))),"
             "  innerNextTopFromBox: Math.round(innerNextRect.top - boxRect.top),"
             "  outerNextZ"
@@ -3384,27 +3404,30 @@ class TestTier5AdversarialHardening(FoxHubE2EBase):
         self.assertTrue(res["stillPlayingAfterMute"], f"Clicking mute must NEVER pause a playing reel: {res}")
         self.assertEqual(res["pauseDeltaOnMute"], 0, f"Clicking mute must produce 0 pause() calls: {res}")
         self.assertGreater(res["slideHeight"], 300, f"Carousel slide inside ._aatk .x5yr21d must NOT collapse to 0px black screen: {res}")
+        self.assertGreater(res["noAatkWrapH"], 300, f"2026 Instagram carousel inside .x1oa3qoh without ._aatk must NOT collapse to 0px: {res}")
+        self.assertGreater(res["noAatkNextTopOffset"], 140, f"2026 Instagram carousel Next arrow must stay centered, NOT top-right: {res}")
         self.assertGreater(res["innerNextTopFromBox"], 150, f"Carousel Next button must stay vertically centered, NOT cut off at top-right: {res}")
         self.assertLessEqual(res["innerNextCenterOffset"], 10, f"Carousel Next button must align to vertical center of ._aatk: {res}")
         self.assertGreaterEqual(res["outerNextZ"], 80, f"Outer dialog navigation arrows must have high z-index: {res}")
 
     def test_t5_22_tiktok_profile_video_stacks_comments_below_full_width(self) -> None:
-        """TikTok profile video modal (DivBrowserModeContainer) must set data-pm-tiktok-view='video-detail' and stack comments full-width below the video instead of squeezing into a narrow icon sliver."""
+        """TikTok 2026 hashed-class profile video modal must activate the custom full-width video + slide-up comments chat drawer with open/close controls."""
         tt_css = (Path(__file__).resolve().parents[2] / "src" / "content" / "css" / "tiktok.css").read_text(encoding="utf-8")
         fixture_html = (
-            "<!doctype html><html><head><meta charset='utf-8'><style>"
+            "<!doctype html><html data-theme='dark'><head><meta charset='utf-8'><style>"
             "body{margin:0;width:100vw;height:800px;background:#000;}"
-            ".css-abc-DivBrowserModeContainer{display:flex;flex-direction:row;width:100vw;height:100vh;}"
-            ".css-abc-DivVideoContainer{flex:1 1 auto;background:#111;}"
-            ".css-abc-DivContentContainer{width:544px;flex:0 0 544px;background:#fff;}"
-            ".css-abc-DivCommentListContainer{width:544px;}"
+            ".tt-h1{display:flex;flex-direction:row;width:100vw;height:100vh;}"
+            ".tt-v1{flex:1 1 auto;background:#111;}"
+            ".tt-c1{width:544px;flex:0 0 544px;background:#14151a;color:#fff;}"
+            ".tt-l1{width:544px;}"
             + tt_css
             + "</style></head><body>"
-            "<div id='browser-modal' class='css-abc-DivBrowserModeContainer'>"
-            "  <div id='video-col' class='css-abc-DivVideoContainer'><video></video></div>"
-            "  <div id='comments-col' class='css-abc-DivContentContainer'>"
-            "    <div class='css-abc-DivDescriptionWrapper'>Author caption &amp; audio</div>"
-            "    <div id='comment-list' class='css-abc-DivCommentListContainer'><div>User comment text</div></div>"
+            "<div id='browser-modal' class='tt-h1'>"
+            "  <div id='video-col' class='tt-v1'><video></video></div>"
+            "  <div id='comments-col' class='tt-c1'>"
+            "    <div data-e2e='browse-username'>notsmeeps</div>"
+            "    <div>Comments (24)</div>"
+            "    <div id='comment-list' data-e2e='comment-list' class='tt-l1'><div>Full readable user comment text</div></div>"
             "  </div>"
             "</div>"
             "<script type='module'>"
@@ -3412,17 +3435,29 @@ class TestTier5AdversarialHardening(FoxHubE2EBase):
             "const opt = initOptimizer({ state: {} });"
             "opt.syncDomState(null);"
             "const vidRect = document.getElementById('video-col').getBoundingClientRect();"
-            "const comRect = document.getElementById('comments-col').getBoundingClientRect();"
-            "const listRect = document.getElementById('comment-list').getBoundingClientRect();"
+            "const comClosed = document.getElementById('comments-col').getBoundingClientRect();"
+            "const toggleBtn = document.getElementById('pm-tt-chat-toggle-btn');"
+            "const toggleText = toggleBtn ? toggleBtn.textContent.trim() : '';"
+            "if (toggleBtn) toggleBtn.click();"
+            "await new Promise((r) => setTimeout(r, 320));"
+            "const comOpen = document.getElementById('comments-col').getBoundingClientRect();"
+            "const listOpen = document.getElementById('comment-list').getBoundingClientRect();"
+            "const hdrTitle = document.querySelector('#pm-tt-chat-sheet-header .pm-tt-sheet-title')?.textContent || '';"
+            "const closeBtn = document.querySelector('#pm-tt-chat-sheet-header .pm-tt-sheet-close');"
+            "if (closeBtn) closeBtn.click();"
+            "await new Promise((r) => setTimeout(r, 260));"
             "window.__ttProfileVideoRes = {"
             "  viewAttr: document.documentElement.getAttribute('data-pm-tiktok-view'),"
-            "  vw: window.innerWidth,"
+            "  customChat: document.documentElement.getAttribute('data-pm-tt-custom-chat'),"
             "  vidWidth: Math.round(vidRect.width),"
-            "  vidBottom: Math.round(vidRect.bottom),"
-            "  comTop: Math.round(comRect.top),"
-            "  comLeft: Math.round(comRect.left),"
-            "  comWidth: Math.round(comRect.width),"
-            "  listWidth: Math.round(listRect.width)"
+            "  comClosedTop: Math.round(comClosed.top),"
+            "  toggleText,"
+            "  comOpenTop: Math.round(comOpen.top),"
+            "  comOpenLeft: Math.round(comOpen.left),"
+            "  comOpenWidth: Math.round(comOpen.width),"
+            "  listOpenWidth: Math.round(listOpen.width),"
+            "  hdrTitle,"
+            "  closedAfterX: document.documentElement.getAttribute('data-pm-tt-chat-open') === null"
             "};"
             "</script></body></html>"
         )
@@ -3441,10 +3476,15 @@ class TestTier5AdversarialHardening(FoxHubE2EBase):
         )
         self.assertIsNotNone(res)
         self.assertEqual(res["viewAttr"], "video-detail", f"TikTok profile video modal must set video-detail view: {res}")
-        self.assertGreaterEqual(res["vidWidth"], 400, f"Video stage must fill full sidebar width (no squeezed side column): {res}")
-        self.assertGreaterEqual(res["comTop"], res["vidBottom"] - 2, f"Comments panel must stack below video, never beside it: {res}")
-        self.assertGreaterEqual(res["comWidth"], 400, f"Comments panel must expand to full width below video: {res}")
-        self.assertEqual(res["comLeft"], 0, f"Comments panel must align at left=0: {res}")
+        self.assertEqual(res["customChat"], "1", f"TikTok hashed-class profile video must activate custom chat drawer: {res}")
+        self.assertGreaterEqual(res["vidWidth"], 400, f"Video stage must fill full sidebar width when chat closed: {res}")
+        self.assertGreaterEqual(res["comClosedTop"], 780, f"Comments drawer must tuck off-screen when closed: {res}")
+        self.assertIn("24", res["toggleText"], f"Chat toggle pill must show live comment count: {res}")
+        self.assertLess(res["comOpenTop"], 420, f"Clicking chat pill must slide open comments drawer: {res}")
+        self.assertGreaterEqual(res["comOpenWidth"], 400, f"Open comments drawer must span full sidebar width: {res}")
+        self.assertEqual(res["comOpenLeft"], 0, f"Open comments drawer must align to left=0: {res}")
+        self.assertIn("Comments (24)", res["hdrTitle"], f"Custom sheet header must show Comments (24): {res}")
+        self.assertTrue(res["closedAfterX"], f"Clicking custom sheet X close button must close drawer: {res}")
 
     def test_t5_23_gmail_2fa_parser_context_scoring_and_false_positive_rejection(self) -> None:
         """Gmail 2FA extractor must pick true verification codes over earlier distractor IDs/zips/hex colors and return null for non-2FA emails."""
@@ -3485,6 +3525,383 @@ class TestTier5AdversarialHardening(FoxHubE2EBase):
         for row in res["results"]:
             self.assertEqual(row["got"], row["exp"], f"OTP case '{row['name']}' failed: got {row['got']!r}, expected {row['exp']!r}")
         self.assertEqual(res["printTableOtp"], "648291", f"HTML table cell boundary OTP extraction failed: {res}")
+
+    def test_t5_24_whatsapp_media_upload_preview_clipboard_and_dropzone(self) -> None:
+        """WhatsApp media uploads to *.whatsapp.net must bypass cookie/Sec-Fetch-Site rewriting, iframes must allow clipboard-read, Nav pill must clear Send, and Media Preview / Dropzone overlays must render cleanly inside 100vw."""
+        settings = make_default_settings_seed(
+            persistenceMode="all",
+            persistentAppIds=["whatsapp"],
+        )
+        self.open_bridged_app("src/popup/popup.html", "?sidebar=1", settings=settings)
+
+        bg_res = self.safe_eval_async(
+            """
+            const bgWin = window.__bridge.bgWin;
+            const mock = bgWin.__webextMock;
+            await bgWin.browser.cookies.set({
+              url: 'https://web.whatsapp.com/',
+              domain: '.whatsapp.com',
+              path: '/',
+              name: 'wa_ul',
+              value: 'SECRET_WA_TOKEN'
+            });
+            await bgWin.browser.cookies.set({
+              url: 'https://web.whatsapp.com/',
+              domain: '.whatsapp.com',
+              path: '/',
+              name: 'wa_web_lang_pref',
+              value: 'en'
+            });
+
+            const checkUpload = async (method, url) => {
+              const out = await mock.webRequest.triggerBeforeSendHeaders({
+                tabId: -1,
+                frameId: 10,
+                parentFrameId: 0,
+                type: 'xmlhttprequest',
+                method,
+                url,
+                originUrl: 'https://web.whatsapp.com/',
+                documentUrl: 'https://web.whatsapp.com/',
+                frameAncestors: [{ url: bgWin.browser.runtime.getURL('src/popup/popup.html') }],
+                requestHeaders: [
+                  { name: 'Origin', value: 'https://web.whatsapp.com' },
+                  { name: 'Sec-Fetch-Site', value: 'cross-site' }
+                ]
+              });
+              const hdrs = out?.requestHeaders || [];
+              const cookie = hdrs.find((h) => h.name.toLowerCase() === 'cookie')?.value || '';
+              const sfs = hdrs.find((h) => h.name.toLowerCase() === 'sec-fetch-site')?.value || 'cross-site';
+              return { cookie, sfs };
+            };
+
+            const mmgPost = await checkUpload('POST', 'https://mmg.whatsapp.net/mms/image/test_upload_hash');
+            const mmgOpt = await checkUpload('OPTIONS', 'https://mmg.whatsapp.net/mms/image/test_upload_hash');
+            const cdnPost = await checkUpload('POST', 'https://media-tlv1-1.cdn.whatsapp.net/mms/image/test_cdn_hash');
+
+            // Verify embedded iframe allow attribute and Nav pill position on WhatsApp
+            const uiWin = window.__bridge.uiWin;
+            const uiDoc = window.__bridge.uiDoc;
+            const P = uiWin.FoxHubPopup;
+            const waApp = P.getAppsApi().getAppById('whatsapp', P.state.appSettings);
+            const entry = P.getOrCreateMediaFrame(waApp);
+            const allowAttr = entry?.frame?.getAttribute('allow') || '';
+            const ws = uiDoc.getElementById('pm-media-workspace');
+            if (ws) ws.setAttribute('data-active-app', 'whatsapp');
+            const navPill = uiDoc.getElementById('btn-show-bottom-nav');
+            if (navPill) navPill.classList.remove('hidden');
+            const navBottom = navPill ? uiWin.getComputedStyle(navPill).bottom : '';
+
+            return { mmgPost, mmgOpt, cdnPost, allowAttr, navBottom };
+            """
+        )
+
+        self.assertEqual(bg_res["mmgPost"]["cookie"], "", f"mmg.whatsapp.net POST must NEVER receive injected Cookie headers: {bg_res}")
+        self.assertEqual(bg_res["mmgPost"]["sfs"], "cross-site", f"mmg.whatsapp.net POST must keep Sec-Fetch-Site: cross-site: {bg_res}")
+        self.assertEqual(bg_res["mmgOpt"]["cookie"], "", f"mmg.whatsapp.net OPTIONS preflight must NEVER receive injected Cookie headers: {bg_res}")
+        self.assertEqual(bg_res["cdnPost"]["cookie"], "", f"media-*.cdn.whatsapp.net POST must NEVER receive injected Cookie headers: {bg_res}")
+        self.assertEqual(bg_res["cdnPost"]["sfs"], "cross-site", f"media-*.cdn.whatsapp.net POST must keep Sec-Fetch-Site: cross-site: {bg_res}")
+        self.assertIn("clipboard-read", bg_res["allowAttr"], f"Embedded iframe must grant clipboard-read for Ctrl+V image paste: {bg_res}")
+        self.assertIn("clipboard-write", bg_res["allowAttr"], f"Embedded iframe must grant clipboard-write: {bg_res}")
+        self.assertEqual(bg_res["navBottom"], "66px", f"Floating Nav pill must lift above WhatsApp bottom-right Send button: {bg_res}")
+
+        # Now verify WhatsApp Media Preview / Image Editor drawer, Drag-Drop overlay, in-main editor & hidden file input isolation
+        wa_css = (Path(__file__).resolve().parents[2] / "src" / "content" / "css" / "whatsapp.css").read_text(encoding="utf-8")
+        fixture_html = (
+            "<!doctype html><html><head><meta charset='utf-8'><style>"
+            "body{margin:0;height:800px;width:100vw;overflow:hidden;font-family:sans-serif;}"
+            "#app,.app-wrapper-web,.two{height:100%;}"
+            ".two{display:flex;}"
+            ".two > header{width:64px;background:#f0f2f5;}"
+            "#side{height:100%;background:#fff;}"
+            "#main{height:100%;background:#efeae2;display:flex;flex-direction:column;justify-content:space-between;}"
+            ".wa-editor-portal{position:absolute;top:0;bottom:0;left:30%;width:70%;background:#e9edef;display:flex;flex-direction:column;justify-content:space-between;}"
+            ".wa-editor-inner{display:flex;flex-direction:column;justify-content:space-between;height:100%;padding:12px;}"
+            ".wa-editor-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;}"
+            ".wa-send-fab{width:52px;height:52px;border-radius:50%;background:#25d366;color:#fff;border:0;flex:0 0 52px;}"
+            + wa_css
+            + "</style></head><body>"
+            "<div id='app'><div class='app-wrapper-web'><div class='two'>"
+            "<header id='wa-header'><button aria-label='Chats'>C</button></header>"
+            "<div id='side-col'><div id='side'><div id='pane-side'></div></div></div>"
+            "<div id='main-col'><div id='main'><header>Mr. Dia</header><div role='application'>Msgs</div><footer><button id='chat-send'>S</button></footer></div></div>"
+            "<div id='hidden-file-slot'><input type='file' accept='image/*' style='display:none'></div>"
+            "<div id='media-drawer' class='x10l6tqk x8qhkwt wa-editor-portal'><span><div class='wa-editor-inner'>"
+            "  <div style='display:flex;justify-content:space-between;'><button aria-label='Close'><span data-icon='x-viewer'>X</span></button><span>Toolbar</span></div>"
+            "  <canvas id='preview-canvas' width='320' height='240' style='width:320px;height:240px;background:#222;'></canvas>"
+            "  <div class='wa-editor-footer'><div id='caption-box' contenteditable='true' data-tab='10' aria-label='Add a caption' style='flex:1;background:#fff;padding:8px;'>Caption</div>"
+            "  <button id='media-send-btn' class='wa-send-fab' aria-label='Send'><span data-icon='wds-ic-send-filled'>&gt;</span></button></div>"
+            "</div></span></div>"
+            "</div></div></div>"
+            "<script type='module'>"
+            "import { initOptimizer } from '/src/content/optimizers/whatsapp.js';"
+            "const opt = initOptimizer();"
+            "opt.syncDomState();"
+            "const drawer = document.getElementById('media-drawer');"
+            "const drawerRect = drawer.getBoundingClientRect();"
+            "const canvasRect = document.getElementById('preview-canvas').getBoundingClientRect();"
+            "const sendRect = document.getElementById('media-send-btn').getBoundingClientRect();"
+            "const fileRole = document.getElementById('hidden-file-slot').getAttribute('data-pm-wa-role');"
+            "const drawerRole = drawer.getAttribute('data-pm-wa-role');"
+            "const drawerDisp = getComputedStyle(drawer).display;"
+            "/* Swap to Drag-and-Drop overlay */"
+            "drawer.remove();"
+            "const dropZone = document.createElement('div');"
+            "dropZone.id = 'drop-zone';"
+            "dropZone.innerText = '';"
+            "const dzInner = document.createElement('div');"
+            "dzInner.textContent = 'Drag file here';"
+            "dropZone.appendChild(dzInner);"
+            "document.querySelector('.two').appendChild(dropZone);"
+            "opt.syncDomState();"
+            "const dzRole = dropZone.getAttribute('data-pm-wa-role');"
+            "const dzRect = dropZone.getBoundingClientRect();"
+            "const dzDisp = getComputedStyle(dropZone).display;"
+            "/* Swap to in-main-col sibling Media Editor */"
+            "dropZone.remove();"
+            "const inMainEditor = document.createElement('div');"
+            "inMainEditor.id = 'in-main-editor';"
+            "const c2 = document.createElement('canvas'); c2.width = 200; c2.height = 150;"
+            "const b2 = document.createElement('button'); b2.setAttribute('aria-label', 'Send'); b2.textContent = 'Send';"
+            "inMainEditor.appendChild(c2); inMainEditor.appendChild(b2);"
+            "document.getElementById('main-col').appendChild(inMainEditor);"
+            "opt.syncDomState();"
+            "const mediaOpenAttr = document.documentElement.getAttribute('data-pm-wa-media-open');"
+            "const mainColExpanded = document.getElementById('main-col').getBoundingClientRect();"
+            "inMainEditor.remove();"
+            "opt.syncDomState();"
+            "const mediaClosedAttr = document.documentElement.getAttribute('data-pm-wa-media-open');"
+            "const mainColRestored = document.getElementById('main-col').getBoundingClientRect();"
+            "window.__waMediaTestRes = {"
+            "  fileRole, drawerRole, drawerDisp,"
+            "  drawerLeft: Math.round(drawerRect.left), drawerRight: Math.round(drawerRect.right), drawerWidth: Math.round(drawerRect.width),"
+            "  canvasRight: Math.round(canvasRect.right), sendLeft: Math.round(sendRect.left), sendRight: Math.round(sendRect.right),"
+            "  dzRole, dzDisp, dzLeft: Math.round(dzRect.left), dzWidth: Math.round(dzRect.width),"
+            "  mediaOpenAttr, mainColExpandedW: Math.round(mainColExpanded.width),"
+            "  mediaClosedAttr, mainColRestoredW: Math.round(mainColRestored.width)"
+            "};"
+            "</script></body></html>"
+        )
+        url = self.server.register_fixture("t5_24_whatsapp_media_preview.html", fixture_html)
+        self.fx.reset_to_blank()
+        self.fx.set_viewport(420, 800)
+        self.fx.navigate(url)
+        dom_res = self.fx.eval_async_js(
+            """
+            const deadline = Date.now() + 4000;
+            while (Date.now() < deadline && !window.__waMediaTestRes) {
+              await new Promise((r) => setTimeout(r, 25));
+            }
+            return window.__waMediaTestRes;
+            """
+        )
+        self.assertIsNotNone(dom_res)
+        self.assertEqual(dom_res["fileRole"], "empty-placeholder", f"Bare hidden <input type=file> slot must NOT become a click-blocking drawer-col: {dom_res}")
+        self.assertEqual(dom_res["drawerRole"], "drawer-col", f"WhatsApp Media Preview drawer must be classified as drawer-col: {dom_res}")
+        self.assertNotEqual(dom_res["drawerDisp"], "none", f"WhatsApp Media Preview drawer must NEVER be hidden: {dom_res}")
+        self.assertEqual(dom_res["drawerLeft"], 56, f"Media Preview drawer must anchor right after 56px icon rail: {dom_res}")
+        self.assertEqual(dom_res["drawerRight"], 420, f"Media Preview drawer must fit cleanly inside 420px viewport (never double-shifted!): {dom_res}")
+        self.assertLessEqual(dom_res["sendRight"], 420, f"Media Preview green Send button must stay 100% inside viewport: {dom_res}")
+        self.assertGreaterEqual(dom_res["sendLeft"], 56, f"Media Preview green Send button must stay to the right of icon rail: {dom_res}")
+        self.assertEqual(dom_res["dzRole"], "drawer-col", f"Drag-and-drop overlay must be classified as drawer-col: {dom_res}")
+        self.assertNotEqual(dom_res["dzDisp"], "none", f"Drag-and-drop overlay must NEVER be hidden: {dom_res}")
+        self.assertEqual(dom_res["dzLeft"], 56, f"Drag-and-drop overlay must align at left=56: {dom_res}")
+        self.assertGreaterEqual(dom_res["dzWidth"], 360, f"Drag-and-drop overlay must span remaining width: {dom_res}")
+        self.assertEqual(dom_res["mediaOpenAttr"], "1", f"In-main-col Media Editor must set data-pm-wa-media-open=1: {dom_res}")
+        self.assertGreaterEqual(dom_res["mainColExpandedW"], 360, f"In-main-col Media Editor must expand to full 364px width: {dom_res}")
+        self.assertIsNone(dom_res["mediaClosedAttr"], f"Closing in-main-col Media Editor must clear data-pm-wa-media-open: {dom_res}")
+        self.assertLessEqual(dom_res["mainColRestoredW"], 305, f"Closing in-main-col Media Editor must restore 300px chat width: {dom_res}")
+
+    def test_t5_25_normal_tab_google_account_switcher_and_sw_isolation(self) -> None:
+        """FoxHub must NEVER hijack Google ogs.google.com account switcher clicks, #pm-sidebar pasted links, other extensions, or normal-tab Service Worker requests outside FoxHub."""
+        settings = make_default_settings_seed(
+            persistenceMode="all",
+            persistentAppIds=["gemini", "whatsapp"],
+        )
+        self.open_bridged_app("src/popup/popup.html", "?sidebar=1", settings=settings)
+
+        bg_res = self.safe_eval_async(
+            """
+            const bgWin = window.__bridge.bgWin;
+            const bg = bgWin.FoxHubBg;
+            const mock = bgWin.__webextMock;
+            const extOrigin = bgWin.browser.runtime.getURL('');
+
+            const sendFrom = async (sender) => {
+              for (const fn of bgWin.browser.runtime.onMessage._listeners) {
+                const out = await fn({ type: 'PM_IS_FOXHUB_FRAME' }, sender, () => {});
+                if (out !== undefined) return out;
+              }
+              return null;
+            };
+            const rSidebar = await sendFrom({ frameId: 5 });
+            const rPopout = await sendFrom({ tab: { id: 9, windowId: 3, url: extOrigin + 'src/popup/popup.html?popout=1' }, frameId: 5 });
+            const rNormal = await sendFrom({ tab: { id: 42, windowId: 1, url: 'https://gemini.google.com/app' }, frameId: 5 });
+
+            const otherExt = bg.isFromPocketMail({
+              tabId: -1,
+              type: 'sub_frame',
+              originUrl: 'moz-extension://another-addon-uuid/sidebar.html',
+              url: 'https://gemini.google.com/app'
+            });
+            const normalSw = bg.isFromPocketMail({
+              tabId: -1,
+              frameId: -1,
+              parentFrameId: -1,
+              type: 'xmlhttprequest',
+              originUrl: 'https://gemini.google.com/sw.js',
+              url: 'https://gemini.google.com/u/1/app'
+            });
+            const unrelatedMain = bg.isFromPocketMail({
+              tabId: -1,
+              frameId: 0,
+              parentFrameId: -1,
+              type: 'main_frame',
+              originUrl: 'https://ogs.google.com/',
+              url: 'https://gemini.google.com/u/1/app'
+            });
+            const foxhubSidebar = bg.isFromPocketMail({
+              tabId: -1,
+              frameId: 2,
+              parentFrameId: 0,
+              type: 'sub_frame',
+              originUrl: extOrigin + 'src/popup/popup.html',
+              url: 'https://gemini.google.com/app'
+            });
+
+            const sampleHdrs = [
+              { name: 'X-Frame-Options', value: 'DENY' },
+              { name: 'Content-Security-Policy', value: "frame-ancestors 'self'" }
+            ];
+            const swHdrRes = await mock.webRequest.triggerHeadersReceived({
+              tabId: -1,
+              frameId: -1,
+              parentFrameId: -1,
+              type: 'xmlhttprequest',
+              method: 'GET',
+              statusCode: 200,
+              url: 'https://gemini.google.com/u/1/app',
+              originUrl: 'https://gemini.google.com/sw.js',
+              responseHeaders: sampleHdrs
+            });
+            const swHdrOut = (swHdrRes?.responseHeaders || sampleHdrs).map((h) => h.name.toLowerCase());
+
+            const uiWin = window.__bridge.uiWin;
+            const P = uiWin.FoxHubPopup;
+            const gemApp = P.getAppsApi().getAppById('gemini', P.state.appSettings);
+            const gemEntry = P.getOrCreateMediaFrame(gemApp);
+            const prevSrc = gemEntry.frame.getAttribute('src') || '';
+            P.handleWorkspaceWindowMessage({ data: { type: 'PM_FRAME_NAVIGATE_ACTIVE', url: 'javascript:alert(1)' } }, gemEntry);
+            const srcAfterJs = gemEntry.frame.getAttribute('src') || '';
+
+            return {
+              rSidebar: rSidebar?.isFoxHub,
+              rPopout: rPopout?.isFoxHub,
+              rNormal: rNormal?.isFoxHub,
+              otherExt,
+              normalSw,
+              unrelatedMain,
+              foxhubSidebar,
+              swKeptXfo: swHdrOut.includes('x-frame-options'),
+              jsSchemeBlocked: srcAfterJs === prevSrc
+            };
+            """
+        )
+        self.assertTrue(bg_res["rSidebar"], f"Sidebar frame must be recognized as FoxHub: {bg_res}")
+        self.assertTrue(bg_res["rPopout"], f"Popout extension window frame must be recognized as FoxHub: {bg_res}")
+        self.assertFalse(bg_res["rNormal"], f"Normal gemini.google.com browser tab must NEVER be recognized as FoxHub: {bg_res}")
+        self.assertFalse(bg_res["otherExt"], f"Another extension's tabId=-1 request must NEVER match isFromPocketMail: {bg_res}")
+        self.assertFalse(bg_res["normalSw"], f"Normal-tab Service Worker request must NEVER match isFromPocketMail: {bg_res}")
+        self.assertFalse(bg_res["unrelatedMain"], f"Unrelated tabId=-1 main_frame must NEVER match isFromPocketMail: {bg_res}")
+        self.assertTrue(bg_res["foxhubSidebar"], f"Real FoxHub sidebar sub_frame must match isFromPocketMail: {bg_res}")
+        self.assertTrue(bg_res["swKeptXfo"], f"Non-FoxHub google.com headers must NEVER have X-Frame-Options stripped: {bg_res}")
+        self.assertTrue(bg_res["jsSchemeBlocked"], f"PM_FRAME_NAVIGATE_ACTIVE must reject javascript: URLs: {bg_res}")
+
+        # Verify tab-media-watcher requires !isChild for ogs.google.com, and frame-bootstrap fails closed when not hosted in FoxHub
+        watcher_src = (Path(__file__).resolve().parents[2] / "src" / "content" / "tab-media-watcher.js").read_text(encoding="utf-8")
+        self.assertIn("!isTop && !isChild && (host === 'ogs.google.com'", watcher_src)
+
+        child_normal_html = (
+            "<!doctype html><html><head><meta charset='utf-8'></head><body>"
+            "<a id='acct-link' href='https://gemini.google.com/u/1/app' target='_top'>Switch</a>"
+            "<script type='module'>"
+            "import { bootstrapFoxHubFrame } from '/src/content/core/frame-bootstrap.js';"
+            "await bootstrapFoxHubFrame({ isFoxHubContext: false, isGoogleAccountWidgetIframe: true, verifiedFoxHubHost: false });"
+            "const link = document.getElementById('acct-link');"
+            "let prevented = false;"
+            "link.addEventListener('click', (ev) => { prevented = ev.defaultPrevented; ev.preventDefault(); });"
+            "link.click();"
+            "window.parent.postMessage({ tag: 'normal-ogs', prevented }, '*');"
+            "</script></body></html>"
+        )
+        child_fh_html = (
+            "<!doctype html><html><head><meta charset='utf-8'></head><body>"
+            "<a id='acct-link' href='https://gemini.google.com/u/1/app' target='_top'>Switch</a>"
+            "<script type='module'>"
+            "import { bootstrapFoxHubFrame } from '/src/content/core/frame-bootstrap.js';"
+            "await bootstrapFoxHubFrame({ isFoxHubContext: false, isGoogleAccountWidgetIframe: true, verifiedFoxHubHost: true });"
+            "const link = document.getElementById('acct-link');"
+            "const ev = new MouseEvent('click', { bubbles: true, cancelable: true });"
+            "const notCanceled = link.dispatchEvent(ev);"
+            "window.parent.postMessage({ tag: 'fh-ogs', prevented: !notCanceled || ev.defaultPrevented }, '*');"
+            "</script></body></html>"
+        )
+        pasted_hash_html = (
+            "<!doctype html><html><head><meta charset='utf-8'>"
+            "<link id='pm-frame-base-css' rel='stylesheet' href='/src/content/css/base.css'>"
+            "<link id='pm-frame-app-css' rel='stylesheet' href='/src/content/css/instagram.css'>"
+            "</head><body>"
+            "<script type='module'>"
+            "import { bootstrapFoxHubFrame } from '/src/content/core/frame-bootstrap.js';"
+            "await bootstrapFoxHubFrame({ isFoxHubContext: true, isPocketMailSidebarTop: true, verifiedFoxHubHost: false });"
+            "window.__hashClean = { baseGone: !document.getElementById('pm-frame-base-css'), appGone: !document.getElementById('pm-frame-app-css') };"
+            "</script></body></html>"
+        )
+        u_norm = self.server.register_fixture("t5_25_ogs_normal.html", child_normal_html)
+        u_fh = self.server.register_fixture("t5_25_ogs_foxhub.html", child_fh_html)
+        u_hash = self.server.register_fixture("t5_25_pasted_hash.html", pasted_hash_html)
+        host_html = (
+            "<!doctype html><html><head><meta charset='utf-8'></head><body>"
+            "<script>"
+            "window.__ogsOut = { navMsgs: [] };"
+            "window.addEventListener('message', (e) => {"
+            "  const d = e.data || {};"
+            "  if (d.tag === 'normal-ogs') window.__ogsOut.normalPrevented = d.prevented;"
+            "  if (d.tag === 'fh-ogs') window.__ogsOut.fhPrevented = d.prevented;"
+            "  if (d.type === 'PM_FRAME_NAVIGATE_ACTIVE') window.__ogsOut.navMsgs.push(d.url);"
+            "});"
+            "</script>"
+            f"<iframe id='f-norm' src='{u_norm}'></iframe>"
+            f"<iframe id='f-fh' src='{u_fh}'></iframe>"
+            "</body></html>"
+        )
+        u_host = self.server.register_fixture("t5_25_ogs_host.html", host_html)
+        self.fx.reset_to_blank()
+        self.fx.navigate(u_host)
+        ogs_res = self.fx.eval_async_js(
+            """
+            const deadline = Date.now() + 4000;
+            while (Date.now() < deadline && (typeof window.__ogsOut.normalPrevented !== 'boolean' || typeof window.__ogsOut.fhPrevented !== 'boolean')) {
+              await new Promise((r) => setTimeout(r, 25));
+            }
+            return window.__ogsOut;
+            """
+        )
+        self.assertFalse(ogs_res.get("normalPrevented"), f"Normal-tab ogs.google.com account click must NEVER be intercepted: {ogs_res}")
+        self.assertTrue(ogs_res.get("fhPrevented"), f"FoxHub-hosted ogs.google.com account click should notify FoxHub parent cleanly: {ogs_res}")
+        self.assertEqual(ogs_res.get("navMsgs"), ["https://gemini.google.com/u/1/app"], f"FoxHub parent must receive exact target account URL once (never from normal tab): {ogs_res}")
+
+        self.fx.navigate(u_hash)
+        hash_res = self.fx.eval_async_js(
+            """
+            const deadline = Date.now() + 4000;
+            while (Date.now() < deadline && !window.__hashClean) {
+              await new Promise((r) => setTimeout(r, 25));
+            }
+            return window.__hashClean;
+            """
+        )
+        self.assertTrue(hash_res["baseGone"] and hash_res["appGone"], f"Pasted #pm-sidebar URL in a normal tab must strip injected sidebar CSS: {hash_res}")
 
 
 if __name__ == "__main__":

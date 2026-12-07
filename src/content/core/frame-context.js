@@ -100,6 +100,7 @@ export function initFrameContext(seed = null) {
     seed && typeof seed.isGoogleAccountWidgetIframe === 'boolean'
       ? seed.isGoogleAccountWidgetIframe
       : !isTopFrame &&
+        !isDirectChildIframe &&
         (host === 'ogs.google.com' || (host === 'accounts.google.com' && path.includes('/AccountChooser')));
 
   const isPocketMailSidebarTop =
@@ -359,7 +360,7 @@ export function initFrameContext(seed = null) {
             url: resolvedUrl,
             title: 'Switching Account…'
           });
-          if (ctx.isDirectChildIframe) {
+          if (ctx.isDirectChildIframe && !ctx.isGoogleAccountWidgetIframe) {
             window.location.href = resolvedUrl;
           }
           return;

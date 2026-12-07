@@ -119,8 +119,9 @@ div[role="dialog"] article {
 div[role="dialog"] article[data-pm-comments-open="true"] {
   overflow-y: auto !important;
 }
-div[role="dialog"] article > div:not(._aatk):not(._aasi),
-div[role="dialog"] article > div[style*="--x-maxWidth"]:not(._aatk):not(._aasi) {
+div[role="dialog"] article > div:not(._aatk):not(._aasi):not(:has(> header)):not(:has(video)):not(:has(._aagv)):not(:has(button._afxw)):not(:has(button._afxv)),
+div[role="dialog"] article > div[style*="--x-maxWidth"]:not(._aatk):not(._aasi):has(section),
+div[role="dialog"] article > div:not(._aatk):not(._aasi):has(section) {
   --x-maxWidth: 100% !important;
   width: 100% !important;
   max-width: 100% !important;
@@ -129,6 +130,25 @@ div[role="dialog"] article > div[style*="--x-maxWidth"]:not(._aatk):not(._aasi) 
   height: auto !important;
   display: flex !important;
   flex-direction: column !important;
+  box-sizing: border-box !important;
+}
+div[role="dialog"] article > div:has(> header):not(:has(._aatk)):not(:has(video)):not(:has(._aagv)):not(:has(section)) {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  box-sizing: border-box !important;
+  padding-right: 8px !important;
+}
+div[role="dialog"] article > div:has(> header):not(:has(._aatk)):not(:has(video)):not(:has(._aagv)):not(:has(section)) > header {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  width: auto !important;
+}
+div[role="dialog"] article > div:has(> header):not(:has(._aatk)):not(:has(video)):not(:has(._aagv)):not(:has(section)) > div {
+  flex: 0 0 auto !important;
 }
 div[role="dialog"] article ._aasi,
 div[role="dialog"] article ._aasi > div,
@@ -247,14 +267,18 @@ div[role="dialog"] article ._aatk [aria-label="Play"][role="button"] svg {
   opacity: 0 !important;
   pointer-events: none !important;
 }
-/* Protect StyleX .x5yr21d (height: 100%) inside ._aatk so carousel slides and internal Next/Back arrows never collapse to 0px or jump to top-right */
-div[role="dialog"] article ._aatk .x5yr21d {
+/* Protect carousel & video wrappers inside div[role="dialog"] article even when Instagram omits ._aatk */
+div[role="dialog"] article ._aatk .x5yr21d,
+div[role="dialog"] article div:has(> button._afxw).x5yr21d,
+div[role="dialog"] article div:has(> button._afxv).x5yr21d,
+div[role="dialog"] article div:has(> button[aria-label="Next"]).x5yr21d,
+div[role="dialog"] article div:has(._aagv) .x5yr21d {
   height: 100% !important;
 }
 div[role="dialog"] article ._aatk button[aria-label="Next"],
 div[role="dialog"] article ._aatk button[aria-label="Go back"],
-div[role="dialog"] article ._aatk button._afxw,
-div[role="dialog"] article ._aatk button._afxv {
+div[role="dialog"] article button._afxw,
+div[role="dialog"] article button._afxv {
   top: 50% !important;
   transform: translateY(-50%) !important;
   z-index: 65 !important;
@@ -268,19 +292,20 @@ div[role="dialog"] [role="button"]:has(svg[aria-label="Go back"]) {
   z-index: 90 !important;
   pointer-events: auto !important;
 }
-div[role="dialog"] article .x1oa3qoh {
+/* Scope flex-shrink & height:auto strictly to the info/comments column — NEVER to media/carousel containers that share StyleX class .x1oa3qoh, and NEVER override StyleX .x5yr21d (height: 100%)! */
+div[role="dialog"] article .x1oa3qoh:not(:has(video)):not(:has(._aagv)):not(:has(button._afxw)):not(:has(button._afxv)):not(:has(button[aria-label="Next"])) {
   flex-shrink: 0 !important;
 }
-/* Scope height:auto strictly to the right-side comments/info column (.x1oa3qoh), NEVER inside ._aatk media/carousel wrappers */
-div[role="dialog"] article .x1oa3qoh,
-div[role="dialog"] article .x1oa3qoh .x5yr21d,
-div[role="dialog"] article .x1q2y9iw,
-div[role="dialog"] article .x1oa3qoh section {
+div[role="dialog"] article .x1oa3qoh:not(:has(video)):not(:has(._aagv)):not(:has(button._afxw)):not(:has(button._afxv)):not(:has(button[aria-label="Next"])),
+div[role="dialog"] article .x1q2y9iw:not(:has(video)):not(:has(._aagv)):not(:has(button._afxw)):not(:has(button._afxv)):not(:has(button[aria-label="Next"])),
+div[role="dialog"] article section:not(:has(video)):not(:has(._aagv)):not(:has(button._afxw)):not(:has(button._afxv)) {
   width: 100% !important;
   max-width: 100% !important;
   min-height: 0 !important;
   height: auto !important;
   max-height: none !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
   box-sizing: border-box !important;
 }
 /* Hide comments list and comment input by default so the post is full-sized first */

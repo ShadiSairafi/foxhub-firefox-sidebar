@@ -3390,6 +3390,17 @@ html[data-sidebar="true"] .pm-card-actions {
   bottom: 86px;
 }
 
+#pm-media-workspace[data-active-app="whatsapp"] .pm-show-bottom-nav-pill,
+#pm-media-workspace[data-active-app="telegram"] .pm-show-bottom-nav-pill,
+#pm-media-workspace[data-active-app="messenger"] .pm-show-bottom-nav-pill,
+#pm-media-workspace[data-active-app="discord"] .pm-show-bottom-nav-pill,
+#pm-media-workspace[data-active-app="chatgpt"] .pm-show-bottom-nav-pill,
+#pm-media-workspace[data-active-app="gemini"] .pm-show-bottom-nav-pill,
+#pm-media-workspace[data-active-app="claude"] .pm-show-bottom-nav-pill,
+#pm-media-workspace[data-active-app="perplexity"] .pm-show-bottom-nav-pill {
+  bottom: 66px;
+}
+
 /* Completely Off Top Bar Mode */
 .pm-media-workspace.disabled-top-bar .pm-media-header,
 .pm-media-workspace.disabled-top-bar .pm-media-top-hover-zone,

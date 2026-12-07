@@ -408,11 +408,15 @@ export function initScrubberLoadbar(ctx) {
 
   const isTikTokCommentDrawerOpen = (vh, vw) => {
     if (!isTt) return false;
+    if (document.documentElement && document.documentElement.getAttribute('data-pm-tt-chat-open') === '1') {
+      return true;
+    }
     const commentContainers = document.querySelectorAll(
       'div[class*="DivCommentContainer"], div[class*="DivCommentMain"], [data-e2e="search-comment-container"], div[class*="DivCommentListContainer"], div[class*="DivCommentDrawer"], div[class*="DivCommentHeader"]'
     );
     for (let i = 0; i < commentContainers.length; i++) {
       const el = commentContainers[i];
+      if (el.closest && el.closest('[data-pm-tt-comments-pane="1"]')) continue;
       const r = el.getBoundingClientRect();
       if (r.width > 100 && r.height > 80 && r.top < vh - 40 && r.bottom > 80 && r.left < vw && r.right > 0) {
         const st = window.getComputedStyle(el);

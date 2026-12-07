@@ -625,7 +625,7 @@
           const appVersion =
             (typeof browser !== 'undefined' && browser.runtime && typeof browser.runtime.getManifest === 'function'
               ? browser.runtime.getManifest()?.version
-              : null) || '2.8.2';
+              : null) || '2.8.3';
           return Promise.resolve({
             ok: true,
             payload: schema.buildSettingsExportPayload(bg.state.currentSettings, { appVersion })
@@ -1258,6 +1258,19 @@
             bg.logAudioDiag(String(msg.event), msg.details && typeof msg.details === 'object' ? msg.details : {});
           }
           return Promise.resolve({ ok: true });
+
+        case 'PM_IS_FOXHUB_FRAME': {
+          const extOrigin = browser.runtime.getURL('');
+          const tab = sender && sender.tab;
+          const isFoxHub = Boolean(
+            !tab ||
+              tab.id === -1 ||
+              (tab.url && tab.url.startsWith(extOrigin)) ||
+              (typeof tab.windowId === 'number' && bg.companionWindowIds.has(tab.windowId)) ||
+              (typeof tab.id === 'number' && bg.companionTabIds && bg.companionTabIds.has(tab.id))
+          );
+          return Promise.resolve({ ok: true, isFoxHub });
+        }
 
         case 'EXTERNAL_TAB_MEDIA_PLAYING': {
           if (sender && sender.tab && bg.isExternalBrowserTab(sender.tab)) {

@@ -11,7 +11,7 @@
   const liveFrameCookiesByOrigin = new Map();
 
   const STATIC_CDN_SUFFIXES = [
-    'static.whatsapp.net',
+    'whatsapp.net',
     'abs.twimg.com',
     'pbs.twimg.com',
     'video.twimg.com',
@@ -49,7 +49,6 @@
 
   const EXTRA_SOCIAL_AUTH_SUFFIXES = [
     'google.com',
-    'whatsapp.net',
     'discordapp.com',
     'facebook.com',
     'anthropic.com',
@@ -433,23 +432,42 @@
   const extOrigin = browser.runtime.getURL('');
 
   function isFromPocketMail(details) {
+    const originUrl = details.originUrl || '';
+    const documentUrl = details.documentUrl || '';
+    const hasExtInitiator = Boolean(
+      (originUrl && originUrl.startsWith(extOrigin)) || (documentUrl && documentUrl.startsWith(extOrigin))
+    );
+    const isOtherExtInitiator = Boolean(
+      (originUrl && originUrl.startsWith('moz-extension://') && !originUrl.startsWith(extOrigin)) ||
+        (documentUrl && documentUrl.startsWith('moz-extension://') && !documentUrl.startsWith(extOrigin))
+    );
+    if (isOtherExtInitiator) {
+      return false;
+    }
     const isCompanion = Boolean(
       bg.companionWindowIds.has(details.windowId) ||
-      (bg.companionTabIds && bg.companionTabIds.has(details.tabId))
+        (bg.companionTabIds && bg.companionTabIds.has(details.tabId))
+    );
+    const hasExtAncestor = Boolean(
+      Array.isArray(details.frameAncestors) &&
+        details.frameAncestors.some((a) => a && a.url && a.url.startsWith(extOrigin))
     );
     if (details.type === 'main_frame') {
-      return Boolean(details.tabId === -1 || isCompanion);
+      return Boolean(isCompanion || hasExtInitiator);
     }
-    if (
-      details.tabId === -1 ||
-      isCompanion ||
-      (details.originUrl && details.originUrl.startsWith(extOrigin)) ||
-      (details.documentUrl && details.documentUrl.startsWith(extOrigin))
-    ) {
+    if (isCompanion || hasExtInitiator || hasExtAncestor) {
       return true;
     }
-    if (Array.isArray(details.frameAncestors) && details.frameAncestors.length > 0) {
-      return details.frameAncestors.some((a) => a.url && a.url.startsWith(extOrigin));
+    if (details.tabId === -1) {
+      // Never intercept normal-tab Service Worker requests or unrelated background fetches lacking a FoxHub ancestor
+      const isSwScriptOrigin = /\/(sw(-[\w.-]+)?|service[.-]?worker(-[\w.-]+)?|guest-sw|guest-events-sw)\.js(\?|$)/i.test(
+        originUrl
+      );
+      if (isSwScriptOrigin) return false;
+      if (originUrl.startsWith('http') && details.frameId === -1 && details.parentFrameId === -1 && details.type !== 'sub_frame') {
+        return false;
+      }
+      return true;
     }
     return false;
   }
@@ -533,7 +551,7 @@
         const headers = [...details.requestHeaders];
         const uaModified = applyCustomUserAgentHeader(headers, parsedUrl, details);
 
-        if (isStaticCdnHost(parsedUrl.hostname, details.url)) {
+        if (isStaticCdnHost(parsedUrl.hostname, details.url) || details.method === 'OPTIONS') {
           return uaModified ? { requestHeaders: headers } : {};
         }
 
@@ -726,12 +744,11 @@
       browser.webRequest.onHeadersReceived.addListener(
         (details) => {
           const isBootRequest = Boolean(details.url && details.url.includes('pm_boot=1'));
-          const isSocialHost = isEmbeddedSocialHost(details.url);
           const fromPocketMail = isFromPocketMail(details);
           const isNormalTabRequest = !fromPocketMail && typeof details.tabId === 'number' && details.tabId >= 0;
           if (
             isNormalTabRequest ||
-            (!fromPocketMail && !isBootRequest && !isSocialHost) ||
+            (!fromPocketMail && !isBootRequest) ||
             !Array.isArray(details.responseHeaders)
           ) {
             return {};

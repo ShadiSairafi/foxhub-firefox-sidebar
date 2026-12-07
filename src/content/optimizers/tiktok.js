@@ -85,6 +85,337 @@ export function initOptimizer(ctx) {
     return null;
   }
 
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  let activeTtModalRoot = null;
+  let activeTtVideoPane = null;
+  let activeTtCommentsPane = null;
+  let ttChatToggleBtn = null;
+  let ttChatToggleLabel = null;
+  let ttChatBackdrop = null;
+  let ttChatSheetHeader = null;
+  let ttChatSheetTitle = null;
+
+  const createChatBubbleSvg = () => {
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('width', '16');
+    svg.setAttribute('height', '16');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '2.2');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    const path = document.createElementNS(SVG_NS, 'path');
+    path.setAttribute('d', 'M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z');
+    svg.appendChild(path);
+    return svg;
+  };
+
+  const createCloseSvg = () => {
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('width', '16');
+    svg.setAttribute('height', '16');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '2.4');
+    svg.setAttribute('stroke-linecap', 'round');
+    const l1 = document.createElementNS(SVG_NS, 'line');
+    l1.setAttribute('x1', '18');
+    l1.setAttribute('y1', '6');
+    l1.setAttribute('x2', '6');
+    l1.setAttribute('y2', '18');
+    const l2 = document.createElementNS(SVG_NS, 'line');
+    l2.setAttribute('x1', '6');
+    l2.setAttribute('y1', '6');
+    l2.setAttribute('x2', '18');
+    l2.setAttribute('y2', '18');
+    svg.appendChild(l1);
+    svg.appendChild(l2);
+    return svg;
+  };
+
+  const setTikTokCustomChatOpen = (open) => {
+    const root = document.documentElement;
+    if (!root) return;
+    root.setAttribute('data-pm-tt-chat-anim', '1');
+    if (open) {
+      root.setAttribute('data-pm-tt-chat-open', '1');
+    } else {
+      root.removeAttribute('data-pm-tt-chat-open');
+    }
+    if (ttChatToggleBtn) {
+      ttChatToggleBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    }
+  };
+
+  const clearTikTokCustomChat = () => {
+    const root = document.documentElement;
+    if (root) {
+      root.removeAttribute('data-pm-tt-custom-chat');
+      root.removeAttribute('data-pm-tt-chat-open');
+      root.removeAttribute('data-pm-tt-chat-anim');
+      root.removeAttribute('data-pm-tt-chat-theme');
+    }
+    if (activeTtModalRoot) {
+      activeTtModalRoot.removeAttribute('data-pm-tt-modal-root');
+      activeTtModalRoot = null;
+    }
+    if (activeTtVideoPane) {
+      activeTtVideoPane.removeAttribute('data-pm-tt-video-pane');
+      activeTtVideoPane = null;
+    }
+    if (activeTtCommentsPane) {
+      activeTtCommentsPane.removeAttribute('data-pm-tt-comments-pane');
+      activeTtCommentsPane = null;
+    }
+    if (ttChatToggleBtn && ttChatToggleBtn.parentNode) ttChatToggleBtn.style.display = 'none';
+    if (ttChatBackdrop && ttChatBackdrop.parentNode) ttChatBackdrop.style.display = 'none';
+    if (ttChatSheetHeader && ttChatSheetHeader.parentNode) ttChatSheetHeader.style.display = 'none';
+  };
+
+  const detectCommentCountLabel = (commentsPane) => {
+    if (!commentsPane) return 'Comments';
+    try {
+      const countEl = commentsPane.querySelector(
+        '[data-e2e="browse-comment-count"], [data-e2e="comment-count"]'
+      );
+      if (countEl) {
+        const raw = (countEl.textContent || '').trim();
+        if (raw && /^[\d.,KMBkmb]+$/.test(raw)) return `Comments (${raw})`;
+      }
+      const nodes = commentsPane.querySelectorAll('div, span, p, button, h2, h3');
+      for (let i = 0; i < nodes.length && i < 120; i++) {
+        const el = nodes[i];
+        if (el.childElementCount > 1) continue;
+        const txt = (el.textContent || '').trim();
+        const m = txt.match(/^Comments\s*\(([^)]{1,12})\)$/i);
+        if (m) return `Comments (${m[1]})`;
+      }
+    } catch (_) {}
+    return 'Comments';
+  };
+
+  const detectPaneTheme = (commentsPane) => {
+    const root = document.documentElement;
+    const pmTheme = root ? root.getAttribute('data-pm-social-theme') || '' : '';
+    if (pmTheme === 'true-night' || pmTheme === 'midnight-oled') return 'dark';
+    if (root && root.getAttribute('data-theme') === 'dark') return 'dark';
+    if (commentsPane) {
+      try {
+        const bg = window.getComputedStyle(commentsPane).backgroundColor || '';
+        const m = bg.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([\d.]+))?\s*\)/i);
+        if (m && (m[4] === undefined || parseFloat(m[4]) > 0.2)) {
+          const lum = (0.2126 * Number(m[1]) + 0.7152 * Number(m[2]) + 0.0722 * Number(m[3])) / 255;
+          return lum < 0.45 ? 'dark' : 'light';
+        }
+      } catch (_) {}
+    }
+    return 'dark';
+  };
+
+  const ensureTikTokCustomChatUi = () => {
+    if (!document.body) return;
+    if (!ttChatBackdrop || !document.body.contains(ttChatBackdrop)) {
+      ttChatBackdrop = document.createElement('div');
+      ttChatBackdrop.id = 'pm-tt-chat-backdrop';
+      ttChatBackdrop.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        setTikTokCustomChatOpen(false);
+      });
+      document.body.appendChild(ttChatBackdrop);
+    }
+    if (!ttChatSheetHeader || !document.body.contains(ttChatSheetHeader)) {
+      ttChatSheetHeader = document.createElement('div');
+      ttChatSheetHeader.id = 'pm-tt-chat-sheet-header';
+      const pill = document.createElement('div');
+      pill.className = 'pm-tt-sheet-pill';
+      const row = document.createElement('div');
+      row.className = 'pm-tt-sheet-row';
+      ttChatSheetTitle = document.createElement('span');
+      ttChatSheetTitle.className = 'pm-tt-sheet-title';
+      ttChatSheetTitle.textContent = 'Comments';
+      const closeBtn = document.createElement('button');
+      closeBtn.type = 'button';
+      closeBtn.className = 'pm-tt-sheet-close';
+      closeBtn.setAttribute('aria-label', 'Close comments');
+      closeBtn.appendChild(createCloseSvg());
+      closeBtn.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        setTikTokCustomChatOpen(false);
+      });
+      row.appendChild(ttChatSheetTitle);
+      row.appendChild(closeBtn);
+      ttChatSheetHeader.appendChild(pill);
+      ttChatSheetHeader.appendChild(row);
+      document.body.appendChild(ttChatSheetHeader);
+    }
+    if (!ttChatToggleBtn || !document.body.contains(ttChatToggleBtn)) {
+      ttChatToggleBtn = document.createElement('button');
+      ttChatToggleBtn.id = 'pm-tt-chat-toggle-btn';
+      ttChatToggleBtn.type = 'button';
+      ttChatToggleBtn.setAttribute('data-pm-tt-chat-toggle', '1');
+      ttChatToggleBtn.setAttribute('aria-expanded', 'false');
+      ttChatToggleBtn.title = 'Open comments';
+      ttChatToggleBtn.appendChild(createChatBubbleSvg());
+      ttChatToggleLabel = document.createElement('span');
+      ttChatToggleLabel.textContent = 'Comments';
+      ttChatToggleBtn.appendChild(ttChatToggleLabel);
+      ttChatToggleBtn.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        ev.stopImmediatePropagation();
+        const isOpen = document.documentElement?.getAttribute('data-pm-tt-chat-open') === '1';
+        setTikTokCustomChatOpen(!isOpen);
+      });
+      document.body.appendChild(ttChatToggleBtn);
+    }
+  };
+
+  const findTikTokDetailSplitPanes = () => {
+    const path = window.location.pathname || '/';
+    if (path.startsWith('/messages')) return null;
+    if ((window.innerWidth || 420) > 820) return null;
+
+    let commentAnchor = document.querySelector(
+      '[data-e2e="comment-list"], [data-e2e="browse-comment-list"], [data-e2e="comment-input"], [data-e2e="comment-level-1"], [data-e2e="browse-username"], [data-e2e="browse-music"], [data-e2e="browse-video-desc"], [placeholder*="Add comment" i], [aria-label*="Add comment" i], div[class*="DivCommentListContainer"]'
+    );
+    if (!commentAnchor && (path.includes('/video/') || path.includes('/photo/'))) {
+      const candidates = document.querySelectorAll('div, span, p, button, input');
+      for (let i = 0; i < candidates.length && i < 240; i++) {
+        const el = candidates[i];
+        if (el.id && el.id.startsWith('pm-')) continue;
+        if (el.childElementCount > 1) continue;
+        const txt = (el.textContent || el.getAttribute?.('placeholder') || '').trim();
+        if (/^(?:Comments\s*\(\d|Add comment)/i.test(txt)) {
+          commentAnchor = el;
+          break;
+        }
+      }
+    }
+    if (!commentAnchor) return null;
+
+    const videos = Array.from(document.querySelectorAll('video'));
+    let videoEl = document.querySelector('[data-e2e="browse-video"] video');
+    if (!videoEl) {
+      let bestArea = 0;
+      let fallbackVid = null;
+      for (let i = 0; i < videos.length; i++) {
+        const v = videos[i];
+        if (v.closest && v.closest('[data-e2e="recommend-list-item-container"]')) continue;
+        if (!fallbackVid) fallbackVid = v;
+        const r = v.getBoundingClientRect();
+        const area = r.width * r.height;
+        if (r.width >= 100 && r.height >= 120 && area > bestArea) {
+          bestArea = area;
+          videoEl = v;
+        }
+      }
+      if (!videoEl) videoEl = fallbackVid;
+    }
+    if (!videoEl) {
+      videoEl = document.querySelector('div[class*="DivVideoContainer"], [data-e2e="browse-video"], [data-e2e="browse-close"]');
+    }
+    if (!videoEl || videoEl.contains(commentAnchor) || commentAnchor.contains(videoEl)) return null;
+    if (videoEl.closest && videoEl.closest('[data-e2e="recommend-list-item-container"]')) return null;
+
+    const vAncestors = new Set();
+    let cur = videoEl;
+    while (cur && cur !== document.body && cur !== document.documentElement) {
+      vAncestors.add(cur);
+      cur = cur.parentElement;
+    }
+    let modalRoot = null;
+    cur = commentAnchor;
+    while (cur && cur !== document.body && cur !== document.documentElement) {
+      if (vAncestors.has(cur)) {
+        modalRoot = cur;
+        break;
+      }
+      cur = cur.parentElement;
+    }
+    if (!modalRoot) return null;
+
+    const directChildContaining = (parent, leaf) => {
+      let n = leaf;
+      while (n && n.parentElement && n.parentElement !== parent) {
+        n = n.parentElement;
+      }
+      return n && n.parentElement === parent ? n : null;
+    };
+    const videoPane = directChildContaining(modalRoot, videoEl);
+    const commentsPane = directChildContaining(modalRoot, commentAnchor);
+    if (!videoPane || !commentsPane || videoPane === commentsPane) return null;
+    if (videoPane.tagName === 'HEADER' || commentsPane.tagName === 'HEADER') return null;
+
+    return { modalRoot, videoPane, commentsPane };
+  };
+
+  const syncTikTokDetailCustomChat = () => {
+    try {
+      const split = findTikTokDetailSplitPanes();
+      if (!split) {
+        if (activeTtModalRoot || document.documentElement?.hasAttribute('data-pm-tt-custom-chat')) {
+          clearTikTokCustomChat();
+        }
+        return false;
+      }
+      const { modalRoot, videoPane, commentsPane } = split;
+      if (activeTtModalRoot && activeTtModalRoot !== modalRoot) {
+        activeTtModalRoot.removeAttribute('data-pm-tt-modal-root');
+      }
+      if (activeTtVideoPane && activeTtVideoPane !== videoPane) {
+        activeTtVideoPane.removeAttribute('data-pm-tt-video-pane');
+      }
+      if (activeTtCommentsPane && activeTtCommentsPane !== commentsPane) {
+        activeTtCommentsPane.removeAttribute('data-pm-tt-comments-pane');
+      }
+      activeTtModalRoot = modalRoot;
+      activeTtVideoPane = videoPane;
+      activeTtCommentsPane = commentsPane;
+
+      modalRoot.setAttribute('data-pm-tt-modal-root', '1');
+      videoPane.setAttribute('data-pm-tt-video-pane', '1');
+      commentsPane.setAttribute('data-pm-tt-comments-pane', '1');
+      if (document.documentElement) {
+        document.documentElement.setAttribute('data-pm-tt-custom-chat', '1');
+        document.documentElement.setAttribute('data-pm-tt-chat-theme', detectPaneTheme(commentsPane));
+      }
+
+      ensureTikTokCustomChatUi();
+      const label = detectCommentCountLabel(commentsPane);
+      const countMatch = label.match(/\(([^)]+)\)/);
+      if (ttChatToggleLabel) {
+        ttChatToggleLabel.textContent = countMatch ? countMatch[1] : 'Chat';
+      }
+      if (ttChatSheetTitle) {
+        ttChatSheetTitle.textContent = label;
+      }
+      if (ttChatToggleBtn) ttChatToggleBtn.style.display = 'inline-flex';
+      if (ttChatBackdrop) ttChatBackdrop.style.display = '';
+      if (ttChatSheetHeader) ttChatSheetHeader.style.display = '';
+      return true;
+    } catch (_) {
+      return false;
+    }
+  };
+
+  window.addEventListener(
+    'keydown',
+    (ev) => {
+      if (ev.key === 'Escape' && document.documentElement?.getAttribute('data-pm-tt-chat-open') === '1') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        setTikTokCustomChatOpen(false);
+      }
+    },
+    true
+  );
+  window.addEventListener('resize', () => syncTikTokDetailCustomChat(), { passive: true });
+  setInterval(() => syncTikTokDetailCustomChat(), 450);
+
   return {
     appId: 'tiktok',
     disablePageMemory: true,
@@ -94,9 +425,11 @@ export function initOptimizer(ctx) {
     syncDomState(pendingSpaTarget) {
       const root = document.documentElement;
       if (!root) return;
+      const hasCustomSplit = syncTikTokDetailCustomChat();
       const path = window.location.pathname || '/';
       let ttView = 'feed';
       const isTikTokVideoDetail =
+        hasCustomSplit ||
         path.includes('/video/') ||
         path.includes('/photo/') ||
         Boolean(document.querySelector('div[class*="DivBrowserModeContainer"]'));
@@ -116,6 +449,10 @@ export function initOptimizer(ctx) {
       if (root.getAttribute('data-pm-tiktok-view') !== ttView) {
         root.setAttribute('data-pm-tiktok-view', ttView);
       }
+    },
+
+    onPeriodicCheck() {
+      syncTikTokDetailCustomChat();
     },
 
     buildPendingSpaTarget(destPath, icon) {
