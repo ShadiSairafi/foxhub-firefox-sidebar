@@ -72,6 +72,7 @@
     muteSiteNotifications: false,
     socialAppNotifySounds: true,
     socialAppSoundMap: {},
+    mutedNotificationAppIds: [],
     ttsRate: 1.0,
     ttsVoice: '',
     dndUntil: 0,
@@ -104,6 +105,7 @@
     videoLoadbarStyle: 'sunset',
     videoLoadbarColor: '#FF3366',
     videoLoadbarSize: 'normal',
+    videoLoadbarDisabledApps: [],
     instagramOwnProfileUrl: '',
     tiktokOwnProfileUrlV2: '',
     xOwnProfileUrl: '',
@@ -123,6 +125,7 @@
     miniNowPlayingCompact: false,
     miniNowPlayingShowProgress: true,
     miniNowPlayingAutoHidePaused: false,
+    miniNowPlayingBrowserTabs: true,
     contextMenuEnabled: true,
     contextMenuOpenBehavior: 'sidebar',
     quickSwitcherEnabled: true,
@@ -420,6 +423,8 @@
       persistentOpenAppIds: [],
       persistentSavedAppUrls: {},
       bgAudioAppIds: [...DEFAULT_SETTINGS.bgAudioAppIds],
+      videoLoadbarDisabledApps: [],
+      mutedNotificationAppIds: [],
       mediaVolumeMap: {},
       accountConfigs: {},
       oauthAccounts: [],
@@ -842,6 +847,7 @@
       'miniNowPlayingCompact',
       'miniNowPlayingShowProgress',
       'miniNowPlayingAutoHidePaused',
+      'miniNowPlayingBrowserTabs',
       'contextMenuEnabled',
       'quickSwitcherEnabled',
       'railPlayingIndicatorEnabled',
@@ -855,7 +861,7 @@
     }
 
     // String arrays
-    for (const arrKey of ['enabledMediaApps', 'mediaAppsOrder', 'persistentAppIds', 'persistentOpenAppIds', 'bgAudioAppIds']) {
+    for (const arrKey of ['enabledMediaApps', 'mediaAppsOrder', 'persistentAppIds', 'persistentOpenAppIds', 'bgAudioAppIds', 'videoLoadbarDisabledApps', 'mutedNotificationAppIds']) {
       if (!Array.isArray(merged[arrKey])) {
         merged[arrKey] = [...base[arrKey]];
       } else {
@@ -864,6 +870,8 @@
         );
       }
     }
+    const validLoadbarApps = new Set(['tiktok', 'instagram', 'youtube']);
+    merged.videoLoadbarDisabledApps = merged.videoLoadbarDisabledApps.filter((id) => validLoadbarApps.has(id));
 
     // Custom media apps
     if (Array.isArray(cleanRaw.customMediaApps)) {
@@ -993,7 +1001,7 @@
       schema: 'foxhub-settings-backup',
       schemaVersion: 1,
       exportedAt: new Date().toISOString(),
-      appVersion: String(opts.appVersion || '2.8.3'),
+      appVersion: String(opts.appVersion || '2.9.0'),
       settings: exportSettings
     };
   }

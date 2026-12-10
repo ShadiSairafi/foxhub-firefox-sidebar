@@ -11,7 +11,13 @@
   const liveFrameCookiesByOrigin = new Map();
 
   const STATIC_CDN_SUFFIXES = [
-    'whatsapp.net',
+    'static.whatsapp.net',
+    'mmg.whatsapp.net',
+    'cdn.whatsapp.net',
+    'fna.whatsapp.net',
+    'pps.whatsapp.net',
+    'dit.whatsapp.net',
+    'crashlogs.whatsapp.net',
     'abs.twimg.com',
     'pbs.twimg.com',
     'video.twimg.com',
@@ -358,8 +364,12 @@
     const isWhatsAppHost = Boolean(
       parsedUrl && (phLower === 'web.whatsapp.com' || phLower.endsWith('.whatsapp.com'))
     );
+    const isTikTokHost = Boolean(
+      parsedUrl && (phLower === 'tiktok.com' || phLower.endsWith('.tiktok.com'))
+    );
 
     const map = new Map();
+    const nativeHeaderKeys = new Set();
     if (hasHeaderCookie) {
       headers[cookieIdx].value.split(';').forEach((pair) => {
         const eq = pair.indexOf('=');
@@ -368,6 +378,7 @@
           const v = pair.slice(eq + 1).trim();
           if (k && v && v !== 'EXPIRED' && v !== 'deleted') {
             map.set(k, v);
+            nativeHeaderKeys.add(k);
           }
         }
       });
@@ -391,14 +402,22 @@
     if (hasLiveCookies) {
       liveFrameCookies.forEach((v, k) => {
         if (!k) return;
+        // On TikTok, never overwrite or delete a cookie already sent natively by Firefox (e.g. msToken
+        // rotated and bound into X-Bogus / X-Gnarly on /api/comment/list/) with an async cached copy.
+        if (isTikTokHost && nativeHeaderKeys.has(k)) return;
         if (v === 'EXPIRED' || v === 'deleted') {
+          if (isTikTokHost && k === 'msToken') return;
           map.delete(k);
         } else if (v) {
           map.set(k, v);
         }
       });
     }
-    if (parsedUrl && parsedUrl.hostname.endsWith('tiktok.com')) {
+    if (isTikTokHost) {
+      const urlMsToken = parsedUrl.searchParams.get('msToken');
+      if (urlMsToken && !nativeHeaderKeys.has('msToken')) {
+        map.set('msToken', urlMsToken);
+      }
       const verifyFp = parsedUrl.searchParams.get('verifyFp');
       if (verifyFp && verifyFp.startsWith('verify_') && !map.has('s_v_web_id')) {
         map.set('s_v_web_id', verifyFp);
@@ -551,7 +570,9 @@
         const headers = [...details.requestHeaders];
         const uaModified = applyCustomUserAgentHeader(headers, parsedUrl, details);
 
-        if (isStaticCdnHost(parsedUrl.hostname, details.url) || details.method === 'OPTIONS') {
+        const reqHostLower = parsedUrl.hostname.toLowerCase();
+        const isWhatsAppNetHost = reqHostLower === 'whatsapp.net' || reqHostLower.endsWith('.whatsapp.net');
+        if (isStaticCdnHost(reqHostLower, details.url) || isWhatsAppNetHost || details.method === 'OPTIONS') {
           return uaModified ? { requestHeaders: headers } : {};
         }
 
@@ -885,6 +906,7 @@
                 .replace(/(^|[;,])\s*frame-ancestors\b[^;,]*/gi, '$1')
                 .replace(/,\s*,/g, ',')
                 .replace(/;\s*,/g, ',')
+                .replace(/,\s*;/g, ';')
                 .replace(/^[;,\s]+|[;,\s]+$/g, '');
               if (strippedCsp.length > 0) {
                 cleanedHeaders.push({ name: h.name, value: strippedCsp });

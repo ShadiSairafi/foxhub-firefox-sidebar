@@ -89,50 +89,327 @@ export function initOptimizer(ctx) {
   let activeTtModalRoot = null;
   let activeTtVideoPane = null;
   let activeTtCommentsPane = null;
+  let ttProfileActions = null;
+  let ttLikeBtn = null;
+  let ttLikeLabel = null;
   let ttChatToggleBtn = null;
   let ttChatToggleLabel = null;
+  let ttSaveBtn = null;
+  let ttSaveLabel = null;
+  let ttShareBtn = null;
+  let ttShareIconWrap = null;
+  let ttShareLabel = null;
+  let ttShareCopiedUntil = 0;
+  let ttShareResetTimer = null;
+  let ttActionSyncTimers = [];
   let ttChatBackdrop = null;
   let ttChatSheetHeader = null;
   let ttChatSheetTitle = null;
 
-  const createChatBubbleSvg = () => {
+  const createSvgIcon = (pathDefs, size = '20', filled = true) => {
     const svg = document.createElementNS(SVG_NS, 'svg');
-    svg.setAttribute('width', '16');
-    svg.setAttribute('height', '16');
+    svg.setAttribute('width', size);
+    svg.setAttribute('height', size);
     svg.setAttribute('viewBox', '0 0 24 24');
-    svg.setAttribute('fill', 'none');
-    svg.setAttribute('stroke', 'currentColor');
-    svg.setAttribute('stroke-width', '2.2');
-    svg.setAttribute('stroke-linecap', 'round');
-    svg.setAttribute('stroke-linejoin', 'round');
-    const path = document.createElementNS(SVG_NS, 'path');
-    path.setAttribute('d', 'M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z');
-    svg.appendChild(path);
+    svg.setAttribute('aria-hidden', 'true');
+    if (filled) {
+      svg.setAttribute('fill', 'currentColor');
+      svg.setAttribute('stroke', 'none');
+    } else {
+      svg.setAttribute('fill', 'none');
+      svg.setAttribute('stroke', 'currentColor');
+      svg.setAttribute('stroke-width', '2.3');
+      svg.setAttribute('stroke-linecap', 'round');
+      svg.setAttribute('stroke-linejoin', 'round');
+    }
+    for (let i = 0; i < pathDefs.length; i++) {
+      const def = pathDefs[i];
+      const node = document.createElementNS(SVG_NS, def.tag || 'path');
+      const keys = Object.keys(def);
+      for (let k = 0; k < keys.length; k++) {
+        if (keys[k] !== 'tag') node.setAttribute(keys[k], def[keys[k]]);
+      }
+      svg.appendChild(node);
+    }
     return svg;
   };
 
-  const createCloseSvg = () => {
-    const svg = document.createElementNS(SVG_NS, 'svg');
-    svg.setAttribute('width', '16');
-    svg.setAttribute('height', '16');
-    svg.setAttribute('viewBox', '0 0 24 24');
-    svg.setAttribute('fill', 'none');
-    svg.setAttribute('stroke', 'currentColor');
-    svg.setAttribute('stroke-width', '2.4');
-    svg.setAttribute('stroke-linecap', 'round');
-    const l1 = document.createElementNS(SVG_NS, 'line');
-    l1.setAttribute('x1', '18');
-    l1.setAttribute('y1', '6');
-    l1.setAttribute('x2', '6');
-    l1.setAttribute('y2', '18');
-    const l2 = document.createElementNS(SVG_NS, 'line');
-    l2.setAttribute('x1', '6');
-    l2.setAttribute('y1', '6');
-    l2.setAttribute('x2', '18');
-    l2.setAttribute('y2', '18');
-    svg.appendChild(l1);
-    svg.appendChild(l2);
-    return svg;
+  const createHeartSvg = () =>
+    createSvgIcon([
+      {
+        d: 'M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z'
+      }
+    ]);
+
+  const createChatBubbleSvg = () =>
+    createSvgIcon([
+      {
+        d: 'M12 3C6.48 3 2 6.94 2 11.8c0 2.18.9 4.18 2.4 5.72L3.1 21.2a.6.6 0 0 0 .77.75l4.12-1.46A11.2 11.2 0 0 0 12 20.6c5.52 0 10-3.94 10-8.8S17.52 3 12 3z'
+      }
+    ]);
+
+  const createBookmarkSvg = () =>
+    createSvgIcon([
+      {
+        d: 'M6 3h12a1.5 1.5 0 0 1 1.5 1.5v16.1a.6.6 0 0 1-.95.49L12 16.3l-6.55 4.79a.6.6 0 0 1-.95-.49V4.5A1.5 1.5 0 0 1 6 3z'
+      }
+    ]);
+
+  const createShareSvg = () =>
+    createSvgIcon([
+      {
+        d: 'M14 4.2c0-.53.62-.82 1.02-.47l7.25 6.42a.65.65 0 0 1 0 .97l-7.25 6.42c-.4.35-1.02.06-1.02-.47V13.6c-4.78.08-8.18 1.55-10.52 5.13-.26.4-.88.17-.82-.3C3.42 11.98 7.5 7.98 14 7.45V4.2z'
+      }
+    ]);
+
+  const createCheckSvg = () =>
+    createSvgIcon([{ tag: 'polyline', points: '20 6 9 17 4 12' }], '19', false);
+
+  const createCloseSvg = () =>
+    createSvgIcon(
+      [
+        { tag: 'line', x1: '18', y1: '6', x2: '6', y2: '18' },
+        { tag: 'line', x1: '6', y1: '6', x2: '18', y2: '18' }
+      ],
+      '16',
+      false
+    );
+
+  const isInsideCommentRow = (el) =>
+    Boolean(
+      el &&
+        el.closest &&
+        el.closest(
+          '[data-e2e="comment-level-1"], [data-e2e="comment-level-2"], [data-e2e="comment-item"], [data-e2e="browse-comment-list"], div[class*="DivCommentItemContainer"], div[class*="DivReplyContainer"]'
+        )
+    );
+
+  const queryVideoPaneAction = (commentsPane, selector) => {
+    if (!commentsPane) return null;
+    try {
+      const list = commentsPane.querySelectorAll(selector);
+      for (let i = 0; i < list.length; i++) {
+        if (!isInsideCommentRow(list[i])) return list[i];
+      }
+    } catch (_) {}
+    return null;
+  };
+
+  const extractCompactCount = (el) => {
+    if (!el) return '';
+    const raw = (el.textContent || '').trim();
+    return /^[\d.,KMBkmb]+$/.test(raw) ? raw : '';
+  };
+
+  const parseColorRgb = (raw) => {
+    const val = String(raw || '').trim().toLowerCase();
+    if (!val || val === 'none' || val === 'transparent' || val === 'currentcolor') return null;
+    const rgb = val.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*[,/]\s*([\d.]+))?\s*\)$/);
+    if (rgb) {
+      if (rgb[4] !== undefined && parseFloat(rgb[4]) < 0.25) return null;
+      return [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])];
+    }
+    const hex6 = val.match(/^#([0-9a-f]{6})$/);
+    if (hex6) {
+      const n = parseInt(hex6[1], 16);
+      return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+    }
+    const hex3 = val.match(/^#([0-9a-f]{3})$/);
+    if (hex3) {
+      return [
+        parseInt(hex3[1][0] + hex3[1][0], 16),
+        parseInt(hex3[1][1] + hex3[1][1], 16),
+        parseInt(hex3[1][2] + hex3[1][2], 16)
+      ];
+    }
+    return null;
+  };
+
+  const isNativeActionActive = (btn, icon, kind) => {
+    if (btn && btn.getAttribute('aria-pressed') === 'true') return true;
+    const matcher =
+      kind === 'like'
+        ? (r, g, b) => r >= 205 && g <= 95 && b <= 120
+        : (r, g, b) => r >= 205 && g >= 160 && b <= 80;
+    const rootNode = icon || btn;
+    if (!rootNode) return false;
+    const nodes = [rootNode];
+    if (btn && btn !== rootNode) nodes.push(btn);
+    try {
+      const desc = rootNode.querySelectorAll('svg, path, use, polygon');
+      for (let i = 0; i < desc.length && nodes.length < 14; i++) nodes.push(desc[i]);
+    } catch (_) {}
+    for (let i = 0; i < nodes.length; i++) {
+      const node = nodes[i];
+      const attrCandidates = [node.getAttribute?.('fill'), node.getAttribute?.('stroke')];
+      for (let a = 0; a < attrCandidates.length; a++) {
+        const parsed = parseColorRgb(attrCandidates[a]);
+        if (parsed && matcher(parsed[0], parsed[1], parsed[2])) return true;
+      }
+      try {
+        const cs = window.getComputedStyle(node);
+        const styleCandidates = [cs.fill, cs.color];
+        for (let s = 0; s < styleCandidates.length; s++) {
+          const parsed = parseColorRgb(styleCandidates[s]);
+          if (parsed && matcher(parsed[0], parsed[1], parsed[2])) return true;
+        }
+      } catch (_) {}
+    }
+    return false;
+  };
+
+  const findNativeLikeControl = (commentsPane) => {
+    const icon = queryVideoPaneAction(commentsPane, '[data-e2e="browse-like-icon"], [data-e2e="like-icon"]');
+    let btn = icon ? icon.closest('button, [role="button"]') || icon : null;
+    if (!btn) {
+      btn = queryVideoPaneAction(
+        commentsPane,
+        'button[aria-label*="like video" i], button[aria-label^="like" i]'
+      );
+    }
+    if (!btn) return null;
+    const countEl =
+      queryVideoPaneAction(commentsPane, '[data-e2e="browse-like-count"], [data-e2e="like-count"]') ||
+      btn.querySelector('strong');
+    return {
+      btn,
+      count: extractCompactCount(countEl),
+      active: isNativeActionActive(btn, icon, 'like')
+    };
+  };
+
+  const findNativeSaveControl = (commentsPane) => {
+    const icon = queryVideoPaneAction(
+      commentsPane,
+      '[data-e2e="browse-collect-icon"], [data-e2e="collect-icon"], [data-e2e="undefined-icon"]'
+    );
+    let btn = icon ? icon.closest('button, [role="button"]') || icon : null;
+    if (!btn) {
+      btn = queryVideoPaneAction(
+        commentsPane,
+        'button[aria-label*="favorite" i], button[aria-label*="favourite" i], button[aria-label*="bookmark" i]'
+      );
+    }
+    if (!btn) return null;
+    const countEl =
+      queryVideoPaneAction(
+        commentsPane,
+        '[data-e2e="browse-collect-count"], [data-e2e="collect-count"], [data-e2e="undefined-count"]'
+      ) || btn.querySelector('strong');
+    return {
+      btn,
+      count: extractCompactCount(countEl),
+      active: isNativeActionActive(btn, icon, 'save')
+    };
+  };
+
+  const findNativeCopyLinkButton = (commentsPane) => {
+    const direct = queryVideoPaneAction(
+      commentsPane,
+      '[data-e2e="browse-copy"], [data-e2e="video-share-copy"]'
+    );
+    if (direct) return direct;
+    if (!commentsPane) return null;
+    try {
+      const btns = commentsPane.querySelectorAll('button, [role="button"]');
+      for (let i = 0; i < btns.length && i < 80; i++) {
+        const b = btns[i];
+        if (isInsideCommentRow(b)) continue;
+        const txt = (b.textContent || b.getAttribute('aria-label') || '').trim();
+        if (/^copy\s*link$/i.test(txt)) return b;
+      }
+    } catch (_) {}
+    return null;
+  };
+
+  const clearActionSyncTimers = () => {
+    for (let i = 0; i < ttActionSyncTimers.length; i++) {
+      clearTimeout(ttActionSyncTimers[i]);
+    }
+    ttActionSyncTimers = [];
+  };
+
+  const scheduleActionResync = () => {
+    clearActionSyncTimers();
+    ttActionSyncTimers.push(setTimeout(() => syncTikTokProfileActions(activeTtCommentsPane), 80));
+    ttActionSyncTimers.push(setTimeout(() => syncTikTokProfileActions(activeTtCommentsPane), 280));
+  };
+
+  const setShareIconCopied = (copied) => {
+    if (!ttShareIconWrap || !ttShareBtn) return;
+    const currentState = ttShareBtn.classList.contains('is-copied');
+    if (currentState === copied && ttShareIconWrap.firstChild) return;
+    ttShareBtn.classList.toggle('is-copied', copied);
+    while (ttShareIconWrap.firstChild) ttShareIconWrap.removeChild(ttShareIconWrap.firstChild);
+    ttShareIconWrap.appendChild(copied ? createCheckSvg() : createShareSvg());
+  };
+
+  const flashShareCopied = () => {
+    ttShareCopiedUntil = Date.now() + 1500;
+    setShareIconCopied(true);
+    if (ttShareLabel) ttShareLabel.textContent = 'Copied';
+    if (ttShareResetTimer) clearTimeout(ttShareResetTimer);
+    ttShareResetTimer = setTimeout(() => {
+      ttShareCopiedUntil = 0;
+      ttShareResetTimer = null;
+      syncTikTokProfileActions(activeTtCommentsPane);
+    }, 1550);
+  };
+
+  const syncTikTokProfileActions = (commentsPane) => {
+    if (!commentsPane || !ttProfileActions) return;
+    const likeInfo = findNativeLikeControl(commentsPane);
+    if (ttLikeBtn) {
+      if (likeInfo) {
+        ttLikeBtn.classList.remove('is-hidden');
+        ttLikeBtn.classList.toggle('is-liked', likeInfo.active);
+        ttLikeBtn.setAttribute('aria-pressed', likeInfo.active ? 'true' : 'false');
+        ttLikeBtn.title = likeInfo.active ? 'Unlike video' : 'Like video';
+        if (ttLikeLabel) ttLikeLabel.textContent = likeInfo.count || 'Like';
+      } else {
+        ttLikeBtn.classList.add('is-hidden');
+      }
+    }
+    const saveInfo = findNativeSaveControl(commentsPane);
+    if (ttSaveBtn) {
+      if (saveInfo) {
+        ttSaveBtn.classList.remove('is-hidden');
+        ttSaveBtn.classList.toggle('is-saved', saveInfo.active);
+        ttSaveBtn.setAttribute('aria-pressed', saveInfo.active ? 'true' : 'false');
+        ttSaveBtn.title = saveInfo.active ? 'Remove from Favorites' : 'Add to Favorites';
+        if (ttSaveLabel) ttSaveLabel.textContent = saveInfo.count || 'Save';
+      } else {
+        ttSaveBtn.classList.add('is-hidden');
+      }
+    }
+    if (ttShareBtn) {
+      const shareCountEl = queryVideoPaneAction(
+        commentsPane,
+        '[data-e2e="browse-share-count"], [data-e2e="share-count"]'
+      );
+      const isCopied = Date.now() < ttShareCopiedUntil;
+      setShareIconCopied(isCopied);
+      if (ttShareLabel) {
+        ttShareLabel.textContent = isCopied ? 'Copied' : extractCompactCount(shareCountEl) || 'Share';
+      }
+    }
+  };
+
+  const clearTtChatAncestors = () => {
+    document.querySelectorAll('[data-pm-tt-chat-ancestor="1"]').forEach((el) => {
+      el.removeAttribute('data-pm-tt-chat-ancestor');
+    });
+  };
+
+  const tagTtChatAncestors = (pane) => {
+    const root = document.documentElement;
+    clearTtChatAncestors();
+    if (!pane || !root) return;
+    let anc = pane.parentElement;
+    while (anc && anc !== document.body && anc !== root) {
+      anc.setAttribute('data-pm-tt-chat-ancestor', '1');
+      anc = anc.parentElement;
+    }
   };
 
   const setTikTokCustomChatOpen = (open) => {
@@ -140,8 +417,10 @@ export function initOptimizer(ctx) {
     if (!root) return;
     root.setAttribute('data-pm-tt-chat-anim', '1');
     if (open) {
+      tagTtChatAncestors(activeTtCommentsPane);
       root.setAttribute('data-pm-tt-chat-open', '1');
     } else {
+      clearTtChatAncestors();
       root.removeAttribute('data-pm-tt-chat-open');
     }
     if (ttChatToggleBtn) {
@@ -157,6 +436,7 @@ export function initOptimizer(ctx) {
       root.removeAttribute('data-pm-tt-chat-anim');
       root.removeAttribute('data-pm-tt-chat-theme');
     }
+    clearTtChatAncestors();
     if (activeTtModalRoot) {
       activeTtModalRoot.removeAttribute('data-pm-tt-modal-root');
       activeTtModalRoot = null;
@@ -169,7 +449,13 @@ export function initOptimizer(ctx) {
       activeTtCommentsPane.removeAttribute('data-pm-tt-comments-pane');
       activeTtCommentsPane = null;
     }
-    if (ttChatToggleBtn && ttChatToggleBtn.parentNode) ttChatToggleBtn.style.display = 'none';
+    clearActionSyncTimers();
+    ttShareCopiedUntil = 0;
+    if (ttShareResetTimer) {
+      clearTimeout(ttShareResetTimer);
+      ttShareResetTimer = null;
+    }
+    if (ttProfileActions && ttProfileActions.parentNode) ttProfileActions.style.display = 'none';
     if (ttChatBackdrop && ttChatBackdrop.parentNode) ttChatBackdrop.style.display = 'none';
     if (ttChatSheetHeader && ttChatSheetHeader.parentNode) ttChatSheetHeader.style.display = 'none';
   };
@@ -200,18 +486,40 @@ export function initOptimizer(ctx) {
     const root = document.documentElement;
     const pmTheme = root ? root.getAttribute('data-pm-social-theme') || '' : '';
     if (pmTheme === 'true-night' || pmTheme === 'midnight-oled') return 'dark';
-    if (root && root.getAttribute('data-theme') === 'dark') return 'dark';
+    const docTheme = (root && (root.getAttribute('data-theme') || root.getAttribute('data-tt-theme'))) || '';
+    if (docTheme.toLowerCase() === 'dark') return 'dark';
+    if (docTheme.toLowerCase() === 'light') return 'light';
+    // Inspect inner TikTok nodes & body (NOT commentsPane itself, which carries our own CSS override once tagged)
+    const sampleNodes = [];
     if (commentsPane) {
+      const innerSelectors = [
+        '[data-e2e="comment-list"]',
+        '[data-e2e="browse-comment-list"]',
+        '[role="tablist"]',
+        '[data-e2e="comment-input"]',
+        'input',
+        'textarea',
+        '[contenteditable="true"]'
+      ];
+      for (let i = 0; i < innerSelectors.length; i++) {
+        const hit = commentsPane.querySelector(innerSelectors[i]);
+        if (hit) sampleNodes.push(hit);
+      }
+      if (commentsPane.firstElementChild) sampleNodes.push(commentsPane.firstElementChild);
+      if (!commentsPane.hasAttribute('data-pm-tt-comments-pane')) sampleNodes.push(commentsPane);
+    }
+    if (document.body) sampleNodes.push(document.body);
+    for (let i = 0; i < sampleNodes.length; i++) {
       try {
-        const bg = window.getComputedStyle(commentsPane).backgroundColor || '';
+        const bg = window.getComputedStyle(sampleNodes[i]).backgroundColor || '';
         const m = bg.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([\d.]+))?\s*\)/i);
-        if (m && (m[4] === undefined || parseFloat(m[4]) > 0.2)) {
+        if (m && (m[4] === undefined || parseFloat(m[4]) > 0.25)) {
           const lum = (0.2126 * Number(m[1]) + 0.7152 * Number(m[2]) + 0.0722 * Number(m[3])) / 255;
           return lum < 0.45 ? 'dark' : 'light';
         }
       } catch (_) {}
     }
-    return 'dark';
+    return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   };
 
   const ensureTikTokCustomChatUi = () => {
@@ -252,17 +560,58 @@ export function initOptimizer(ctx) {
       ttChatSheetHeader.appendChild(row);
       document.body.appendChild(ttChatSheetHeader);
     }
-    if (!ttChatToggleBtn || !document.body.contains(ttChatToggleBtn)) {
-      ttChatToggleBtn = document.createElement('button');
-      ttChatToggleBtn.id = 'pm-tt-chat-toggle-btn';
-      ttChatToggleBtn.type = 'button';
+    if (!ttProfileActions || !document.body.contains(ttProfileActions)) {
+      ttProfileActions = document.createElement('div');
+      ttProfileActions.id = 'pm-tt-profile-actions';
+      ttProfileActions.setAttribute('data-pm-tt-profile-actions', '1');
+      ttProfileActions.setAttribute('role', 'toolbar');
+      ttProfileActions.setAttribute('aria-label', 'Video actions');
+
+      const buildActionButton = (id, title, initialText, iconNode) => {
+        const btn = document.createElement('button');
+        btn.id = id;
+        btn.type = 'button';
+        btn.className = 'pm-tt-action-btn';
+        btn.title = title;
+        btn.setAttribute('aria-label', title);
+        const circle = document.createElement('span');
+        circle.className = 'pm-tt-action-circle';
+        circle.appendChild(iconNode);
+        const label = document.createElement('span');
+        label.className = 'pm-tt-action-count';
+        label.textContent = initialText;
+        btn.appendChild(circle);
+        btn.appendChild(label);
+        return { btn, circle, label };
+      };
+
+      const likeBuilt = buildActionButton('pm-tt-like-btn', 'Like video', 'Like', createHeartSvg());
+      ttLikeBtn = likeBuilt.btn;
+      ttLikeLabel = likeBuilt.label;
+      ttLikeBtn.classList.add('is-hidden');
+      ttLikeBtn.setAttribute('aria-pressed', 'false');
+      ttLikeBtn.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        ev.stopImmediatePropagation();
+        const info = findNativeLikeControl(activeTtCommentsPane);
+        if (info && info.btn) {
+          info.btn.click();
+          syncTikTokProfileActions(activeTtCommentsPane);
+          scheduleActionResync();
+        }
+      });
+
+      const chatBuilt = buildActionButton(
+        'pm-tt-chat-toggle-btn',
+        'Open comments',
+        'Chat',
+        createChatBubbleSvg()
+      );
+      ttChatToggleBtn = chatBuilt.btn;
+      ttChatToggleLabel = chatBuilt.label;
       ttChatToggleBtn.setAttribute('data-pm-tt-chat-toggle', '1');
       ttChatToggleBtn.setAttribute('aria-expanded', 'false');
-      ttChatToggleBtn.title = 'Open comments';
-      ttChatToggleBtn.appendChild(createChatBubbleSvg());
-      ttChatToggleLabel = document.createElement('span');
-      ttChatToggleLabel.textContent = 'Comments';
-      ttChatToggleBtn.appendChild(ttChatToggleLabel);
       ttChatToggleBtn.addEventListener('click', (ev) => {
         ev.preventDefault();
         ev.stopPropagation();
@@ -270,18 +619,252 @@ export function initOptimizer(ctx) {
         const isOpen = document.documentElement?.getAttribute('data-pm-tt-chat-open') === '1';
         setTikTokCustomChatOpen(!isOpen);
       });
-      document.body.appendChild(ttChatToggleBtn);
+
+      const saveBuilt = buildActionButton(
+        'pm-tt-save-btn',
+        'Add to Favorites',
+        'Save',
+        createBookmarkSvg()
+      );
+      ttSaveBtn = saveBuilt.btn;
+      ttSaveLabel = saveBuilt.label;
+      ttSaveBtn.classList.add('is-hidden');
+      ttSaveBtn.setAttribute('aria-pressed', 'false');
+      ttSaveBtn.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        ev.stopImmediatePropagation();
+        const info = findNativeSaveControl(activeTtCommentsPane);
+        if (info && info.btn) {
+          info.btn.click();
+          syncTikTokProfileActions(activeTtCommentsPane);
+          scheduleActionResync();
+        }
+      });
+
+      const shareBuilt = buildActionButton('pm-tt-share-btn', 'Copy video link', 'Share', createShareSvg());
+      ttShareBtn = shareBuilt.btn;
+      ttShareIconWrap = shareBuilt.circle;
+      ttShareLabel = shareBuilt.label;
+      ttShareBtn.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        ev.stopImmediatePropagation();
+        const copyBtn = findNativeCopyLinkButton(activeTtCommentsPane);
+        if (copyBtn) {
+          copyBtn.click();
+          flashShareCopied();
+          return;
+        }
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          navigator.clipboard
+            .writeText(window.location.href)
+            .then(() => flashShareCopied())
+            .catch(() => {
+              const fallbackShare = queryVideoPaneAction(
+                activeTtCommentsPane,
+                '[data-e2e="browse-share-icon"], [data-e2e="share-icon"]'
+              );
+              const target = fallbackShare ? fallbackShare.closest('button, [role="button"]') || fallbackShare : null;
+              if (target) target.click();
+            });
+          return;
+        }
+        const fallbackShare = queryVideoPaneAction(
+          activeTtCommentsPane,
+          '[data-e2e="browse-share-icon"], [data-e2e="share-icon"]'
+        );
+        const target = fallbackShare ? fallbackShare.closest('button, [role="button"]') || fallbackShare : null;
+        if (target) target.click();
+      });
+
+      ttProfileActions.appendChild(ttLikeBtn);
+      ttProfileActions.appendChild(ttChatToggleBtn);
+      ttProfileActions.appendChild(ttSaveBtn);
+      ttProfileActions.appendChild(ttShareBtn);
+      document.body.appendChild(ttProfileActions);
     }
+  };
+
+  const isBareTikTokProfilePath = (rawPath) =>
+    /^\/(?:@[^/]+|profile)\/?$/i.test(String(rawPath || '/'));
+
+  const isInsideGridCard = (el) =>
+    Boolean(
+      el &&
+        el.closest &&
+        el.closest(
+          '[data-e2e="user-post-item"], [data-e2e="user-liked-item"], [data-e2e="favorites-item"], [data-e2e="explore-item"], [data-e2e="search_top-item"]'
+        )
+    );
+
+  const containsListingGrid = (el) => {
+    if (!el || !el.querySelector) return false;
+    if (
+      el.querySelector(
+        '[data-e2e="user-page"], [data-e2e="user-title"], [data-e2e="user-subtitle"], [data-e2e="user-post-item-list"], [data-e2e="explore-item-list"]'
+      )
+    ) {
+      return true;
+    }
+    return el.querySelectorAll('[data-e2e="user-post-item"], [data-e2e="explore-item"]').length >= 2;
+  };
+
+  const isHiddenInAncestry = (el, opts) => {
+    if (!el || !el.isConnected) return true;
+    const allowCollapsedWidth = Boolean(opts && opts.allowCollapsedWidth);
+    const insideManagedComments = Boolean(el.closest && el.closest('[data-pm-tt-comments-pane="1"]'));
+    for (let n = el; n && n !== document.body && n !== document.documentElement; n = n.parentElement) {
+      if (n.hidden || n.inert || n.getAttribute?.('aria-hidden') === 'true') return true;
+      if (n.hasAttribute('data-pm-tt-comments-pane')) {
+        // Our CSS sets opacity/pointer-events/transform on the managed drawer when closed,
+        // so only inspect TikTok's own inline hiding overrides on that element.
+        const inlineDisp = ((n.style && n.style.display) || '').trim().toLowerCase();
+        const inlineVis = ((n.style && n.style.visibility) || '').trim().toLowerCase();
+        if (inlineDisp === 'none' || inlineVis === 'hidden' || inlineVis === 'collapse') return true;
+        continue;
+      }
+      try {
+        const st = window.getComputedStyle(n);
+        const op = parseFloat(st.opacity);
+        if (
+          st.display === 'none' ||
+          st.visibility === 'hidden' ||
+          st.visibility === 'collapse' ||
+          (!Number.isNaN(op) && op < 0.05)
+        ) {
+          return true;
+        }
+      } catch (_) {}
+    }
+    try {
+      const r = el.getBoundingClientRect();
+      if (r.width < 2 && r.height < 2) return true;
+      if (!insideManagedComments) {
+        const vw = window.innerWidth || 0;
+        const vh = window.innerHeight || 0;
+        if (vw > 0 && vh > 0) {
+          const horizOut = allowCollapsedWidth
+            ? r.right < 0 || r.left > vw
+            : r.right <= 0 || r.left >= vw;
+          if (r.bottom <= 0 || r.top >= vh || horizOut) {
+            return true;
+          }
+        }
+      }
+    } catch (_) {}
+    return false;
+  };
+
+  const isPointHitBySubtree = (rootEl, x, y) => {
+    if (!rootEl || typeof document.elementFromPoint !== 'function') return true;
+    const topEl = document.elementFromPoint(x, y);
+    if (!topEl || topEl === document.documentElement || topEl === document.body) return true;
+    if (topEl.closest && topEl.closest('[id^="pm-tt-"], [role="dialog"], [aria-modal="true"]')) return true;
+    return rootEl.contains(topEl);
+  };
+
+  const isVideoPaneOccluded = (hitRoot) => {
+    if (!hitRoot || typeof document.elementFromPoint !== 'function') return false;
+    if (document.documentElement?.getAttribute('data-pm-tt-chat-open') === '1') return false;
+    const vw = window.innerWidth || 0;
+    const vh = window.innerHeight || 0;
+    if (vw < 80 || vh < 80) return false;
+    const cx = Math.round(vw * 0.5);
+    return (
+      !isPointHitBySubtree(hitRoot, cx, Math.round(vh * 0.28)) &&
+      !isPointHitBySubtree(hitRoot, cx, Math.round(vh * 0.52))
+    );
+  };
+
+  const hasVisibleBrowseModal = () => {
+    const bareProfile = isBareTikTokProfilePath(window.location.pathname);
+    const selector = bareProfile
+      ? '[data-e2e="browse-video"], [data-e2e="browse-close"], div[class*="DivBrowserModeContainer"]'
+      : '[data-e2e="browse-video"], [data-e2e="browse-close"], [data-e2e="browse-username"], div[class*="DivBrowserModeContainer"]';
+    const browseMarkers = document.querySelectorAll(selector);
+    for (let i = 0; i < browseMarkers.length; i++) {
+      const marker = browseMarkers[i];
+      if (bareProfile && marker.closest && marker.closest('[data-pm-tt-comments-pane="1"]')) continue;
+      if (isHiddenInAncestry(marker, { allowCollapsedWidth: true })) continue;
+      if (bareProfile) {
+        const r = marker.getBoundingClientRect();
+        if (r.width >= 160 && r.height >= 160) {
+          if (isVideoPaneOccluded(marker)) continue;
+        } else if (
+          document.documentElement?.getAttribute('data-pm-tt-chat-open') !== '1' &&
+          !isPointHitBySubtree(marker, Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2))
+        ) {
+          continue;
+        }
+      }
+      return true;
+    }
+    return false;
+  };
+
+  const isTikTokLivePath = (rawPath) => {
+    const clean = String(rawPath || '/').replace(/\/+$/, '').toLowerCase() || '/';
+    return clean === '/live' || clean.startsWith('/live/') || clean.endsWith('/live');
+  };
+
+  document.addEventListener(
+    'click',
+    (ev) => {
+      if (ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+      const anchor = ev.target && ev.target.closest ? ev.target.closest('a[href]') : null;
+      if (!anchor) return;
+      const rawHref = anchor.getAttribute('href') || anchor.href || '';
+      if (!rawHref || rawHref.startsWith('#') || rawHref.startsWith('javascript:')) return;
+      try {
+        const dest = new URL(rawHref, window.location.href);
+        if (dest.origin !== window.location.origin) return;
+        if (isTikTokLivePath(window.location.pathname) !== isTikTokLivePath(dest.pathname)) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          ctx.notifyParent('PM_FRAME_NAV_START', {
+            title: isTikTokLivePath(dest.pathname) ? 'Opening LIVE…' : 'Opening TikTok…'
+          });
+          window.location.href = dest.href;
+        }
+      } catch (_) {}
+    },
+    true
+  );
+
+  const hasVisibleAnchoredFeed = () => {
+    const col = document.querySelector('[data-e2e="anchoring-player-column"]');
+    return Boolean(col && !isHiddenInAncestry(col));
   };
 
   const findTikTokDetailSplitPanes = () => {
     const path = window.location.pathname || '/';
-    if (path.startsWith('/messages')) return null;
-    if ((window.innerWidth || 420) > 820) return null;
+    if (path.startsWith('/messages') || isTikTokLivePath(path)) return null;
+    if ((window.innerWidth || 420) > 880) return null;
 
-    let commentAnchor = document.querySelector(
-      '[data-e2e="comment-list"], [data-e2e="browse-comment-list"], [data-e2e="comment-input"], [data-e2e="comment-level-1"], [data-e2e="browse-username"], [data-e2e="browse-music"], [data-e2e="browse-video-desc"], [placeholder*="Add comment" i], [aria-label*="Add comment" i], div[class*="DivCommentListContainer"]'
+    // Never hijack TikTok's 2026 responsive anchored For You layout (clicking its native Comment icon
+    // updates the URL to /@user/video/... and slides open AsideOneColumnSidebar natively, which CSS
+    // overlays as a full-width bottom sheet).
+    const browseVisible = hasVisibleBrowseModal();
+    if (hasVisibleAnchoredFeed() && !browseVisible) return null;
+
+    // Never hijack TikTok's native comment drawer on main For You / Following / Friends / Explore feeds
+    // unless a real, visible video-detail browse modal or /video/ | /photo/ route is open.
+    const isDetailUrl = path.includes('/video/') || path.includes('/photo/');
+    if (!isDetailUrl && !browseVisible) return null;
+
+    const anchorNodes = document.querySelectorAll(
+      '[data-e2e="browse-comment-list"], [data-e2e="browse-username"], [data-e2e="browse-music"], [data-e2e="browse-video-desc"], [data-e2e="comment-list"], [data-e2e="comment-input"], [data-e2e="comment-level-1"], [placeholder*="Add comment" i], [aria-label*="Add comment" i], div[class*="DivCommentListContainer"]'
     );
+    let commentAnchor = null;
+    for (let i = 0; i < anchorNodes.length; i++) {
+      const a = anchorNodes[i];
+      if (a.closest && a.closest('[data-e2e="recommend-list-item-container"]')) continue;
+      if (!isHiddenInAncestry(a)) {
+        commentAnchor = a;
+        break;
+      }
+    }
     if (!commentAnchor && (path.includes('/video/') || path.includes('/photo/'))) {
       const candidates = document.querySelectorAll('div, span, p, button, input');
       for (let i = 0; i < candidates.length && i < 240; i++) {
@@ -298,13 +881,18 @@ export function initOptimizer(ctx) {
     if (!commentAnchor) return null;
 
     const videos = Array.from(document.querySelectorAll('video'));
-    let videoEl = document.querySelector('[data-e2e="browse-video"] video');
+    const browseVideoHost = document.querySelector('[data-e2e="browse-video"]');
+    let videoEl =
+      browseVideoHost && !isHiddenInAncestry(browseVideoHost, { allowCollapsedWidth: true })
+        ? browseVideoHost.querySelector('video') || browseVideoHost
+        : null;
     if (!videoEl) {
       let bestArea = 0;
       let fallbackVid = null;
       for (let i = 0; i < videos.length; i++) {
         const v = videos[i];
         if (v.closest && v.closest('[data-e2e="recommend-list-item-container"]')) continue;
+        if (isInsideGridCard(v)) continue;
         if (!fallbackVid) fallbackVid = v;
         const r = v.getBoundingClientRect();
         const area = r.width * r.height;
@@ -316,10 +904,19 @@ export function initOptimizer(ctx) {
       if (!videoEl) videoEl = fallbackVid;
     }
     if (!videoEl) {
-      videoEl = document.querySelector('div[class*="DivVideoContainer"], [data-e2e="browse-video"], [data-e2e="browse-close"]');
+      const fallbackNodes = document.querySelectorAll(
+        'div[class*="DivVideoContainer"], [data-e2e="browse-video"], [data-e2e="browse-close"]'
+      );
+      for (let i = 0; i < fallbackNodes.length; i++) {
+        if (!isInsideGridCard(fallbackNodes[i]) && !isHiddenInAncestry(fallbackNodes[i])) {
+          videoEl = fallbackNodes[i];
+          break;
+        }
+      }
     }
     if (!videoEl || videoEl.contains(commentAnchor) || commentAnchor.contains(videoEl)) return null;
     if (videoEl.closest && videoEl.closest('[data-e2e="recommend-list-item-container"]')) return null;
+    if (isInsideGridCard(videoEl)) return null;
 
     const vAncestors = new Set();
     let cur = videoEl;
@@ -349,6 +946,15 @@ export function initOptimizer(ctx) {
     const commentsPane = directChildContaining(modalRoot, commentAnchor);
     if (!videoPane || !commentsPane || videoPane === commentsPane) return null;
     if (videoPane.tagName === 'HEADER' || commentsPane.tagName === 'HEADER') return null;
+    if (
+      containsListingGrid(videoPane) ||
+      containsListingGrid(commentsPane) ||
+      isHiddenInAncestry(modalRoot) ||
+      isHiddenInAncestry(videoPane, { allowCollapsedWidth: true }) ||
+      isVideoPaneOccluded(videoPane.hasAttribute('data-pm-tt-video-pane') ? videoPane : modalRoot)
+    ) {
+      return null;
+    }
 
     return { modalRoot, videoPane, commentsPane };
   };
@@ -369,7 +975,8 @@ export function initOptimizer(ctx) {
       if (activeTtVideoPane && activeTtVideoPane !== videoPane) {
         activeTtVideoPane.removeAttribute('data-pm-tt-video-pane');
       }
-      if (activeTtCommentsPane && activeTtCommentsPane !== commentsPane) {
+      const commentsPaneSwapped = activeTtCommentsPane !== commentsPane;
+      if (activeTtCommentsPane && commentsPaneSwapped) {
         activeTtCommentsPane.removeAttribute('data-pm-tt-comments-pane');
       }
       activeTtModalRoot = modalRoot;
@@ -382,6 +989,9 @@ export function initOptimizer(ctx) {
       if (document.documentElement) {
         document.documentElement.setAttribute('data-pm-tt-custom-chat', '1');
         document.documentElement.setAttribute('data-pm-tt-chat-theme', detectPaneTheme(commentsPane));
+        if (commentsPaneSwapped && document.documentElement.getAttribute('data-pm-tt-chat-open') === '1') {
+          tagTtChatAncestors(commentsPane);
+        }
       }
 
       ensureTikTokCustomChatUi();
@@ -393,7 +1003,8 @@ export function initOptimizer(ctx) {
       if (ttChatSheetTitle) {
         ttChatSheetTitle.textContent = label;
       }
-      if (ttChatToggleBtn) ttChatToggleBtn.style.display = 'inline-flex';
+      if (ttProfileActions) ttProfileActions.style.display = '';
+      syncTikTokProfileActions(commentsPane);
       if (ttChatBackdrop) ttChatBackdrop.style.display = '';
       if (ttChatSheetHeader) ttChatSheetHeader.style.display = '';
       return true;
@@ -413,6 +1024,26 @@ export function initOptimizer(ctx) {
     },
     true
   );
+  document.addEventListener(
+    'click',
+    (ev) => {
+      const closeTarget =
+        ev.target && ev.target.closest ? ev.target.closest('[data-e2e="browse-close"]') : null;
+      if (closeTarget) {
+        setTimeout(() => syncTikTokDetailCustomChat(), 40);
+        setTimeout(() => syncTikTokDetailCustomChat(), 220);
+      }
+    },
+    true
+  );
+  window.addEventListener(
+    'popstate',
+    () => {
+      syncTikTokDetailCustomChat();
+      setTimeout(() => syncTikTokDetailCustomChat(), 120);
+    },
+    { passive: true }
+  );
   window.addEventListener('resize', () => syncTikTokDetailCustomChat(), { passive: true });
   setInterval(() => syncTikTokDetailCustomChat(), 450);
 
@@ -428,15 +1059,22 @@ export function initOptimizer(ctx) {
       const hasCustomSplit = syncTikTokDetailCustomChat();
       const path = window.location.pathname || '/';
       let ttView = 'feed';
+      const onLive = isTikTokLivePath(path);
+      const browseVisible = hasVisibleBrowseModal();
+      const isAnchoredFeed = hasVisibleAnchoredFeed() && !browseVisible;
+      const isBareProfile = isBareTikTokProfilePath(path);
       const isTikTokVideoDetail =
         hasCustomSplit ||
-        path.includes('/video/') ||
-        path.includes('/photo/') ||
-        Boolean(document.querySelector('div[class*="DivBrowserModeContainer"]'));
+        (!isBareProfile && browseVisible) ||
+        (!onLive && !isAnchoredFeed && (path.includes('/video/') || path.includes('/photo/')));
       if (path.startsWith('/messages')) {
         ttView = 'messages';
+      } else if (onLive) {
+        ttView = 'live';
       } else if (isTikTokVideoDetail) {
         ttView = 'video-detail';
+      } else if (isAnchoredFeed) {
+        ttView = 'feed';
       } else if (pendingSpaTarget && pendingSpaTarget.tiktokView) {
         ttView = pendingSpaTarget.tiktokView;
       } else if (path.startsWith('/explore')) {
@@ -468,9 +1106,9 @@ export function initOptimizer(ctx) {
     },
 
     beforeSpaNavigate({ targetUrl, startPath, destPath, icon, label }, _ctx, helpers) {
-      const isCurrentlyOnMessages = startPath.startsWith('/messages');
-      const isTargetMessages = destPath.startsWith('/messages');
-      if (isCurrentlyOnMessages !== isTargetMessages) {
+      const isCurrentlyOnSeparateBundle = startPath.startsWith('/messages') || isTikTokLivePath(startPath);
+      const isTargetSeparateBundle = destPath.startsWith('/messages') || isTikTokLivePath(destPath);
+      if (isCurrentlyOnSeparateBundle !== isTargetSeparateBundle) {
         helpers.pauseActiveVideosSoftly();
         ctx.notifyParent('PM_FRAME_NAV_START', { title: label ? `Opening ${label}…` : undefined });
         if (destPath === '/profile' || icon === 'profile') {
@@ -598,7 +1236,9 @@ export function initOptimizer(ctx) {
     isRouteMatch(c, d, iconType) {
       if (c === d) return true;
       if ((d === '/' || d === '/foryou') && (c === '/' || c === '/foryou')) return true;
-      if ((iconType === 'profile' || d === '/profile' || d.startsWith('/@')) && c.startsWith('/@')) return true;
+      if ((iconType === 'profile' || d === '/profile' || d.startsWith('/@')) && c.startsWith('/@') && !isTikTokLivePath(c) && !c.includes('/video/') && !c.includes('/photo/')) {
+        return true;
+      }
       if (d.startsWith('/explore') && c.startsWith('/explore')) return true;
       if (d.startsWith('/following') && c.startsWith('/following')) return true;
       if (d.startsWith('/messages') && c.startsWith('/messages')) return true;

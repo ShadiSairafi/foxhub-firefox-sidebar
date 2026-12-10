@@ -123,7 +123,10 @@
       onBroadcastAppConfig: (kind, prevVal) => {
         if (kind === 'socialTheme') P.broadcastSocialAppTheme?.(prevVal);
         else if (kind === 'videoLoadbar') P.broadcastVideoLoadbarConfig?.();
-        else if (kind === 'muteAndShortcuts') P.broadcastMuteAndShortcutsConfig?.();
+        else if (kind === 'muteAndShortcuts') {
+          P.broadcastMuteAndShortcutsConfig?.();
+          P.renderOperaRail?.();
+        }
       }
     });
     return st.settingsUiHandle;
@@ -560,6 +563,8 @@
         P.activateAppDirectlyById('pocketmail');
       } else if (msg.type === 'BG_AUDIO_STATUS_CHANGED') {
         P.handleBgAudioStatusChanged?.(msg);
+      } else if (msg.type === 'PM_EXTERNAL_TAB_MEDIA_UPDATED') {
+        P.handleExternalTabMediaUpdated?.(msg);
       } else if (msg.type === 'PM_FORWARD_MEDIA_COMMAND') {
         P.handleForwardMediaCommand?.(msg);
       } else if (msg.type === 'PM_QUICK_SWITCHER_TOGGLE') {
@@ -919,6 +924,7 @@
       st.snoozedMap = res.snoozed || {};
       st.currentAudibleBgAppId = res.audibleAppId || null;
       st.bgNowPlayingState = res.nowPlaying || null;
+      st.externalTabMediaList = Array.isArray(res.externalTabMedia) ? res.externalTabMedia : [];
       st.isAutoPausedByExternalTab = Boolean(res.isAutoPausedByTabAudio);
 
       if (!isShortcutLaunch && res.pendingShortcutAppId) {

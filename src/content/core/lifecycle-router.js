@@ -436,6 +436,21 @@ export function initLifecycleRouter(ctx, opt = null) {
   let lastAutoPlayedWatchKey = '';
   let lastUserGestureAt = 0;
 
+  function getCurrentYtWatchKey() {
+    if (!ctx.hasHost('youtube.com') || ctx.hasHost('music.youtube.com')) return '';
+    if (!window.location.pathname.startsWith('/watch')) return '';
+    try {
+      return new URL(window.location.href).searchParams.get('v') || window.location.pathname;
+    } catch (_) {
+      return window.location.pathname;
+    }
+  }
+
+  function markCurrentYtWatchConsumed() {
+    const key = getCurrentYtWatchKey();
+    if (key) lastAutoPlayedWatchKey = key;
+  }
+
   function getReportedFrameUrl() {
     if (opt && typeof opt.getReportedUrl === 'function') {
       const customUrl = opt.getReportedUrl(ctx);
@@ -583,9 +598,35 @@ export function initLifecycleRouter(ctx, opt = null) {
     return null;
   }
 
-  function performSmoothSpaNavigation(targetUrl, label = '', icon = '') {
+  function hasVisibleRenderedContent() {
+    if (!document.body) return false;
+    try {
+      if ((document.body.innerText || '').trim().length > 0) return true;
+      const nodes = document.querySelectorAll('video, img, canvas, svg, iframe, input, textarea');
+      for (let i = 0; i < nodes.length && i < 24; i++) {
+        const r = nodes[i].getBoundingClientRect();
+        if (r.width > 0 && r.height > 0) return true;
+      }
+      return false;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  function performSmoothSpaNavigation(targetUrl, label = '', icon = '', navToken = 0) {
     if (!targetUrl) return;
     ctx.state.lastRouteOrClickAt = Date.now();
+    const pageHasContent = hasVisibleRenderedContent();
+    if (!pageHasContent && !ctx.hasHost('whatsapp.com') && !ctx.hasHost('discord.com')) {
+      pauseActiveVideosSoftly();
+      ctx.notifyParent('PM_SPA_NAV_ACK', { navToken });
+      ctx.notifyParent('PM_FRAME_NAV_START', { title: label ? `Opening ${label}…` : undefined });
+      window.location.href = targetUrl;
+      return;
+    }
+    if (navToken) {
+      ctx.notifyParent('PM_SPA_NAV_ACK', { navToken });
+    }
 
     if (icon === 'profile' || targetUrl.endsWith('/profile')) {
       const ownProfUrl = getOwnProfileUrlForCurrentHost();
@@ -717,7 +758,12 @@ export function initLifecycleRouter(ctx, opt = null) {
           isMediaElementAudible(ctx, mediaEl);
         if (!mediaEl.paused && !mediaEl.ended && isAudibleMediaEl) {
           isPlaying = true;
-        } else if (
+          markCurrentYtWatchConsumed();
+        } else if (Number(mediaEl.currentTime) >= 1.5) {
+          markCurrentYtWatchConsumed();
+        }
+        if (
+          !isPlaying &&
           !ctx.state.isTabAudioAutoPaused &&
           ctx.state.bgAudioMseBridgeStarted &&
           mediaEl.paused &&
@@ -866,16 +912,11 @@ export function initLifecycleRouter(ctx, opt = null) {
           mediaEl.readyState >= 2 &&
           mediaEl.paused &&
           !mediaEl.ended &&
+          (Number(mediaEl.currentTime) || 0) < 1.5 &&
           Date.now() - lastUserGestureAt > 2000
         ) {
-          const watchKey = (() => {
-            try {
-              return new URL(window.location.href).searchParams.get('v') || window.location.pathname;
-            } catch (_) {
-              return window.location.pathname;
-            }
-          })();
-          if (lastAutoPlayedWatchKey !== watchKey) {
+          const watchKey = getCurrentYtWatchKey();
+          if (watchKey && lastAutoPlayedWatchKey !== watchKey) {
             lastAutoPlayedWatchKey = watchKey;
             if (isAudioMirrorActive(ctx)) {
               ensureMirroredPlayback();
@@ -895,6 +936,7 @@ export function initLifecycleRouter(ctx, opt = null) {
       if (e && e.isTrusted) {
         lastUserGestureAt = Date.now();
         ctx.state.bgAudioAutoplayBlocked = false;
+        markCurrentYtWatchConsumed();
       }
       if (opt && typeof opt.handleUserMediaGesture === 'function') {
         const handled = opt.handleUserMediaGesture(e, ctx, {
@@ -931,6 +973,34 @@ export function initLifecycleRouter(ctx, opt = null) {
     window.addEventListener('pointerdown', handleUserMediaGesture, { passive: true, capture: true });
     window.addEventListener('mousedown', handleUserMediaGesture, { passive: true, capture: true });
     window.addEventListener('click', handleUserMediaGesture, { capture: true });
+    window.addEventListener(
+      'keydown',
+      (e) => {
+        if (!e || !e.isTrusted) return;
+        if (e.key === ' ' || e.key === 'k' || e.key === 'K' || e.key === 'MediaPlayPause') {
+          lastUserGestureAt = Date.now();
+          ctx.state.sidebarAutoResumeRequested = false;
+          markCurrentYtWatchConsumed();
+        }
+      },
+      { capture: true, passive: true }
+    );
+    window.addEventListener(
+      'pause',
+      (e) => {
+        const t = e && e.target;
+        if (!t || (t.tagName !== 'VIDEO' && t.tagName !== 'AUDIO')) return;
+        if (Date.now() - lastUserGestureAt < 1800) {
+          window.__pmWasAutoPausedByTabAudio = false;
+          ctx.state.sidebarAutoResumeRequested = false;
+          try {
+            delete t.dataset.pmTabAutoPaused;
+          } catch (_) {}
+          markCurrentYtWatchConsumed();
+        }
+      },
+      { capture: true, passive: true }
+    );
   }
 
   function executeTrackSkip(dir) {
@@ -1021,6 +1091,7 @@ export function initLifecycleRouter(ctx, opt = null) {
       }
       getTrackedMediaElements().forEach((el) => {
         try {
+          delete el.dataset.pmTabAutoPaused;
           if (!el.paused) el.pause();
         } catch (_) {}
       });
@@ -1186,6 +1257,7 @@ export function initLifecycleRouter(ctx, opt = null) {
       }
       case 'MARK_USER_GESTURE':
         lastUserGestureAt = Date.now();
+        markCurrentYtWatchConsumed();
         try {
           if (window.wrappedJSObject && typeof window.wrappedJSObject.__pmMarkUserGesture === 'function') {
             window.wrappedJSObject.__pmMarkUserGesture();
@@ -1283,6 +1355,8 @@ export function initLifecycleRouter(ctx, opt = null) {
         }
         break;
       case 'PAUSE_LOCAL_MEDIA':
+        ctx.state.sidebarAutoResumeRequested = false;
+        markCurrentYtWatchConsumed();
         pauseLocalPlayback(msg);
         break;
       case 'TAB_AUDIO_AUTO_PAUSE': {
@@ -1400,7 +1474,7 @@ export function initLifecycleRouter(ctx, opt = null) {
         freeHeavyMediaResources();
         break;
       case 'SPA_NAVIGATE':
-        performSmoothSpaNavigation(msg.url, msg.label, msg.icon);
+        performSmoothSpaNavigation(msg.url, msg.label, msg.icon, msg.navToken || 0);
         break;
       case 'BACK':
         window.history.back();

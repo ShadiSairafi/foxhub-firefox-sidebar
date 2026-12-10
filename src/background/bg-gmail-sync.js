@@ -321,6 +321,19 @@
   try {
     if (browser.notifications && browser.notifications.onClicked) {
       browser.notifications.onClicked.addListener((notificationId) => {
+        if (typeof notificationId === 'string' && notificationId.startsWith('pm-app:')) {
+          const parts = notificationId.split(':');
+          const appId = parts[1] || '';
+          if (appId) {
+            browser.runtime
+              .sendMessage({
+                type: 'OPEN_APP_FROM_SHORTCUT',
+                appId
+              })
+              .catch(() => {});
+          }
+          return;
+        }
         if (typeof notificationId === 'string' && (notificationId.startsWith('pm-msg-') || notificationId.startsWith('pm-snooze-'))) {
           browser.runtime
             .sendMessage({

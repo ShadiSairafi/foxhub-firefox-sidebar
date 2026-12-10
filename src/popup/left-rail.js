@@ -407,7 +407,9 @@
         st.pendingSidebarAudioTakeoverSet.has(app.id) ||
         st.bgMasterAudioSet.has(app.id) ||
         isPlayingAudio;
-      const unreadInfo = st.socialAppUnreadMap.get(app.id);
+      const mutedNotifList = st.appSettings?.mutedNotificationAppIds;
+      const isAppNotifMuted = Array.isArray(mutedNotifList) && mutedNotifList.includes(app.id);
+      const unreadInfo = isAppNotifMuted ? null : st.socialAppUnreadMap.get(app.id);
       const unreadCount = unreadInfo?.unreadCount || 0;
       const hasUnread = Boolean(unreadInfo?.hasUnread || unreadCount > 0);
 

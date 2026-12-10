@@ -292,12 +292,12 @@ div[role="dialog"] [role="button"]:has(svg[aria-label="Go back"]) {
   z-index: 90 !important;
   pointer-events: auto !important;
 }
-/* Scope flex-shrink & height:auto strictly to the info/comments column — NEVER to media/carousel containers that share StyleX class .x1oa3qoh, and NEVER override StyleX .x5yr21d (height: 100%)! */
-div[role="dialog"] article .x1oa3qoh:not(:has(video)):not(:has(._aagv)):not(:has(button._afxw)):not(:has(button._afxv)):not(:has(button[aria-label="Next"])) {
+/* Scope flex-shrink & height:auto strictly to the outer info/comments column (containing <section>) — NEVER to media/carousel containers OR inline comment usernames sharing StyleX class .x1oa3qoh, and NEVER override .x5yr21d (height: 100%)! */
+div[role="dialog"] article div.x1oa3qoh:has(section):not(:has(video)):not(:has(._aagv)):not(:has(button._afxw)):not(:has(button._afxv)):not(:has(button[aria-label="Next"])) {
   flex-shrink: 0 !important;
 }
-div[role="dialog"] article .x1oa3qoh:not(:has(video)):not(:has(._aagv)):not(:has(button._afxw)):not(:has(button._afxv)):not(:has(button[aria-label="Next"])),
-div[role="dialog"] article .x1q2y9iw:not(:has(video)):not(:has(._aagv)):not(:has(button._afxw)):not(:has(button._afxv)):not(:has(button[aria-label="Next"])),
+div[role="dialog"] article div.x1oa3qoh:has(section):not(:has(video)):not(:has(._aagv)):not(:has(button._afxw)):not(:has(button._afxv)):not(:has(button[aria-label="Next"])),
+div[role="dialog"] article div.x1q2y9iw:has(section):not(:has(video)):not(:has(._aagv)):not(:has(button._afxw)):not(:has(button._afxv)):not(:has(button[aria-label="Next"])),
 div[role="dialog"] article section:not(:has(video)):not(:has(._aagv)):not(:has(button._afxw)):not(:has(button._afxv)) {
   width: 100% !important;
   max-width: 100% !important;
@@ -307,6 +307,25 @@ div[role="dialog"] article section:not(:has(video)):not(:has(._aagv)):not(:has(b
   margin-left: 0 !important;
   margin-right: 0 !important;
   box-sizing: border-box !important;
+}
+/* Keep crisp horizontal separation between usernames and caption/comment text in Instagram post & reel modals (LTR + RTL safe) */
+div[role="dialog"] article ._a9zc,
+div[role="dialog"] article ul._a9z6 h2,
+div[role="dialog"] article ul._a9z6 h3,
+div[role="dialog"] article .xw2csxc h2,
+div[role="dialog"] article .xw2csxc h3,
+div[role="dialog"] article li h2,
+div[role="dialog"] article li h3 {
+  display: inline-flex !important;
+  margin-inline-end: 6px !important;
+}
+div[role="dialog"] article .xw2csxc .xt0psk2:not(:has(img)):not(:has(svg)) {
+  margin-inline-end: 6px !important;
+}
+div[role="dialog"] article ._a9zc .xt0psk2,
+div[role="dialog"] article h2 .xt0psk2,
+div[role="dialog"] article h3 .xt0psk2 {
+  margin-inline-end: 0 !important;
 }
 /* Hide comments list and comment input by default so the post is full-sized first */
 div[role="dialog"] article:not([data-pm-comments-open="true"]) .xw2csxc.x1odjw0f,

@@ -383,6 +383,7 @@
         case 'OPEN_APP_FROM_SHORTCUT':
         case 'OPEN_MAIL_WORKSPACE':
         case 'BG_AUDIO_STATUS_CHANGED':
+        case 'PM_EXTERNAL_TAB_MEDIA_UPDATED':
         case 'PM_TAB_AUDIO_AUTO_PAUSE_STATE':
         case 'PM_FORWARD_MEDIA_COMMAND':
         case 'PM_QUICK_SWITCHER_TOGGLE':
@@ -390,6 +391,7 @@
 
         case 'GET_STATE': {
           bg.prewarmSocialCookieCache();
+          bg.syncAudibleExternalTabs?.();
           const pendingShortcut = getValidPendingShortcutLaunch();
           const pendingContext = getValidPendingContextUrl();
           return Promise.resolve({
@@ -398,6 +400,7 @@
             snoozed: bg.state.localOverlay.snoozed,
             audibleAppId: bg.getAudibleBgAudioAppId(),
             nowPlaying: bg.getActiveNowPlayingState(),
+            externalTabMedia: bg.getExternalTabMediaList ? bg.getExternalTabMediaList() : [],
             sidebarOpenCount: bg.state.sidebarPortCount,
             isAutoPausedByTabAudio: bg.isTabAutoPauseEnforced(),
             pendingShortcutAppId: pendingShortcut ? pendingShortcut.appId || '' : '',
@@ -597,6 +600,9 @@
             }
             bg.refreshBgAudioIndicator();
 
+            if (patch.miniNowPlayingBrowserTabs !== undefined || patch.miniNowPlayingEnabled !== undefined) {
+              bg.syncAudibleExternalTabs?.(patch.miniNowPlayingBrowserTabs === true);
+            }
             if (patch.autoPauseOnTabAudio !== undefined || patch.tabAudioBehavior !== undefined) {
               bg.tabAudio.manualOverrideWhileTabAudible = false;
               bg.tabAudio.audibleOverrideTabIds.clear();
@@ -625,7 +631,7 @@
           const appVersion =
             (typeof browser !== 'undefined' && browser.runtime && typeof browser.runtime.getManifest === 'function'
               ? browser.runtime.getManifest()?.version
-              : null) || '2.8.3';
+              : null) || '2.9.0';
           return Promise.resolve({
             ok: true,
             payload: schema.buildSettingsExportPayload(bg.state.currentSettings, { appVersion })
@@ -1150,6 +1156,20 @@
             bg.stopSingleBackgroundAudioFrame(msg.appId);
             if (msg.clearPlaybackState) {
               bg.liveMediaPlaybackState.delete(msg.appId);
+              bg.tabAudio.tabAutoPausedSpAppIds.delete(msg.appId);
+              bg.tabAudio.tabAutoPausedMseAppIds.delete(msg.appId);
+              const sp = bg.bgSpEmePlayers.get(msg.appId);
+              if (sp && !sp.disposed) {
+                sp.autoPausedByTab = false;
+                sp.remotePaused = true;
+                sp.explicitUserPause = true;
+              }
+              const sbPort = bg.emeBridgePorts.get(`sidebar:${msg.appId}`);
+              if (sbPort) {
+                try {
+                  sbPort.postMessage({ cmd: 'PAUSE_LOCAL_MEDIA', markShouldResume: false });
+                } catch (_) {}
+              }
             }
           }
           bg.refreshBgAudioIndicator();
@@ -1259,6 +1279,38 @@
           }
           return Promise.resolve({ ok: true });
 
+        case 'PM_SHOW_APP_NOTIFICATION': {
+          const extOrigin = browser.runtime.getURL('');
+          const tab = sender && sender.tab;
+          const isFoxHub = Boolean(
+            !tab ||
+              tab.id === -1 ||
+              (tab.url && tab.url.startsWith(extOrigin)) ||
+              (typeof tab.windowId === 'number' && bg.companionWindowIds.has(tab.windowId)) ||
+              (typeof tab.id === 'number' && bg.companionTabIds && bg.companionTabIds.has(tab.id))
+          );
+          if (!isFoxHub) return Promise.resolve({ ok: false });
+          const appId = String(msg.appId || '').replace(/[^a-z0-9_-]/gi, '').slice(0, 64);
+          const s = bg.state.currentSettings || {};
+          const mutedList = Array.isArray(s.mutedNotificationAppIds) ? s.mutedNotificationAppIds : [];
+          if (!appId || s.desktopNotifications === false || bg.isSiteNotificationsMuted() || mutedList.includes(appId)) {
+            return Promise.resolve({ ok: false, suppressed: true });
+          }
+          const title = String(msg.title || appId).slice(0, 120);
+          const message = String(msg.message || 'New notification').slice(0, 220);
+          if (browser.notifications && typeof browser.notifications.create === 'function') {
+            browser.notifications
+              .create(`pm-app:${appId}:${Date.now()}`, {
+                type: 'basic',
+                iconUrl: browser.runtime.getURL('icons/icon-128.png'),
+                title,
+                message
+              })
+              .catch(() => {});
+          }
+          return Promise.resolve({ ok: true });
+        }
+
         case 'PM_IS_FOXHUB_FRAME': {
           const extOrigin = browser.runtime.getURL('');
           const tab = sender && sender.tab;
@@ -1272,8 +1324,37 @@
           return Promise.resolve({ ok: true, isFoxHub });
         }
 
+        case 'GET_EXTERNAL_MEDIA_TABS':
+          return bg.syncAudibleExternalTabs
+            ? bg.syncAudibleExternalTabs().then((list) => ({ ok: true, externalTabMedia: list }))
+            : Promise.resolve({ ok: true, externalTabMedia: [] });
+
+        case 'CONTROL_EXTERNAL_MEDIA_TAB':
+          return bg.controlExternalMediaTab
+            ? bg.controlExternalMediaTab(msg.tabId, msg.command, {
+                seekTime: msg.seekTime,
+                volume: msg.volume,
+                muted: msg.muted
+              })
+            : Promise.resolve({ ok: false, externalTabMedia: [] });
+
+        case 'FOCUS_EXTERNAL_MEDIA_TAB':
+          return bg.focusExternalMediaTab
+            ? bg.focusExternalMediaTab(msg.tabId, msg.windowId)
+            : Promise.resolve({ ok: false });
+
+        case 'DISMISS_EXTERNAL_MEDIA_TAB':
+          return Promise.resolve(
+            bg.dismissExternalMediaTab
+              ? bg.dismissExternalMediaTab(msg.tabId)
+              : { ok: false, externalTabMedia: [] }
+          );
+
         case 'EXTERNAL_TAB_MEDIA_PLAYING': {
           if (sender && sender.tab && bg.isExternalBrowserTab(sender.tab)) {
+            if (Boolean(sender.tab.audible)) {
+              bg.onExternalTabMediaPlaying?.(sender.tab);
+            }
             const tid = sender.tab.id;
             if (Boolean(sender.tab.audible)) {
               if (typeof tid === 'number') {
@@ -1292,7 +1373,10 @@
               }
               bg.checkExternalTabAudioState();
             } else {
-              setTimeout(bg.checkExternalTabAudioState, 240);
+              setTimeout(() => {
+                bg.checkExternalTabAudioState();
+                bg.syncAudibleExternalTabs?.();
+              }, 240);
             }
           }
           return Promise.resolve({ ok: true });
@@ -1301,6 +1385,7 @@
         case 'EXTERNAL_TAB_MEDIA_STOPPED': {
           if (sender && sender.tab) {
             const tid = sender.tab.id;
+            bg.onExternalTabMediaStopped?.(tid);
             if (typeof tid === 'number') {
               bg.tabAudio.knownActiveMediaTabIds.delete(tid);
               bg.tabAudio.silentTabHoldSince.delete(tid);

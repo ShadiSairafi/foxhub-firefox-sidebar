@@ -1790,7 +1790,16 @@
       (card) => {
         const sub = document.createElement('p');
         sub.className = 'fh-card-desc';
-        sub.textContent = 'Pin apps to your left rail, drag or use arrows to reorder, enable background audio, assign chimes, or set direct hotkeys. New presets stay unpinned until you enable them.';
+        sub.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;';
+        const subTxt = document.createElement('span');
+        subTxt.textContent = 'Pin apps to your left rail, drag or use arrows to reorder, or set direct hotkeys. Background audio, notifications, and per-app chimes live in the Audio tab.';
+        const audioJumpBtn = document.createElement('button');
+        audioJumpBtn.type = 'button';
+        audioJumpBtn.className = 'fh-btn fh-btn-xs';
+        audioJumpBtn.textContent = 'Audio & Notifications →';
+        audioJumpBtn.addEventListener('click', () => setCategory('audio'));
+        sub.appendChild(subTxt);
+        sub.appendChild(audioJumpBtn);
         card.appendChild(sub);
 
         const grid = document.createElement('div');
@@ -1838,9 +1847,6 @@
           const { apis, s, allApps, customs } = getOrderedAllApps();
           if (!apis.media) return;
           const enabledIds = Array.isArray(s.enabledMediaApps) ? s.enabledMediaApps : apis.media.DEFAULT_ENABLED_APP_IDS;
-          const bgAudioIds = Array.isArray(s.bgAudioAppIds) ? s.bgAudioAppIds : ['spotify', 'youtube', 'soundcloud'];
-          const soundMap = s.socialAppSoundMap || {};
-          const soundPresets = apis.sound?.SOUND_PRESET_LIST || [];
           const sig = allApps.map((a) => `${a.id}:${a.name}:${a.color || ''}:${a.gradient || ''}:${a.iconUrl || ''}`).join('|');
 
           const updateCardsInPlace = () => {
@@ -1848,21 +1854,12 @@
               const refs = cardMap.get(app.id);
               if (!refs) return;
               const isEnabled = app.isCustom ? app.enabled !== false : enabledIds.includes(app.id);
-              const isBgOn = bgAudioIds.includes(app.id);
-              const isSilentDefault = SILENT_DEFAULT_APP_IDS.has(app.id);
-              const curSnd = soundMap[app.id] !== undefined ? soundMap[app.id] : (isSilentDefault ? 'none' : '');
               const assignedSc = String((s.appShortcuts || {})[app.id] || '').trim();
 
               refs.itemCard.classList.toggle('is-enabled', isEnabled);
               refs.pinBtn.className = `fh-btn fh-btn-xs ${isEnabled ? 'fh-btn-primary' : ''}`;
               refs.pinBtn.textContent = isEnabled ? 'Pinned' : 'Hidden';
               if (refs.upBtn) refs.upBtn.classList.toggle('hidden', idx === 0);
-              refs.bgBtn.className = `fh-btn fh-btn-xs ${isBgOn ? 'fh-btn-primary' : ''}`;
-              refs.bgBtn.style.cssText = isBgOn ? 'background:#1DB954;border-color:#1DB954;color:#FFF;' : '';
-              refs.bgBtn.textContent = isBgOn ? 'Bg Audio: ON' : 'Bg Audio: OFF';
-              if (force || document.activeElement !== refs.sndSel) {
-                refs.sndSel.value = curSnd === 'default' ? '' : curSnd;
-              }
               if (!refs.scBtn.classList.contains('is-recording')) {
                 refs.scBtn.className = `fh-shortcut-btn ${assignedSc ? 'has-shortcut' : ''}`;
                 refs.scBtn.textContent = assignedSc || 'Hotkey';
@@ -1891,9 +1888,7 @@
             if (oldRefs) {
               if (oldRefs.upBtn === activeEl) focusedRole = 'up';
               else if (oldRefs.pinBtn === activeEl) focusedRole = 'pin';
-              else if (oldRefs.bgBtn === activeEl) focusedRole = 'bg';
               else if (oldRefs.scBtn === activeEl) focusedRole = 'sc';
-              else if (oldRefs.sndSel === activeEl) focusedRole = 'snd';
             }
           }
 
@@ -1902,7 +1897,6 @@
           grid.replaceChildren();
           allApps.forEach((app, idx) => {
             const isEnabled = app.isCustom ? app.enabled !== false : enabledIds.includes(app.id);
-            const isBgOn = bgAudioIds.includes(app.id);
 
             const itemCard = document.createElement('div');
             itemCard.className = `fh-app-card ${isEnabled ? 'is-enabled' : ''}`;
@@ -1997,65 +1991,12 @@
             });
             ctrls.appendChild(upBtn);
 
-            // Bg Audio toggle pill
-            const bgBtn = document.createElement('button');
-            bgBtn.type = 'button';
-            bgBtn.className = `fh-btn fh-btn-xs ${isBgOn ? 'fh-btn-primary' : ''}`;
-            if (isBgOn) bgBtn.style.cssText = 'background:#1DB954;border-color:#1DB954;color:#FFF;';
-            bgBtn.textContent = isBgOn ? 'Bg Audio: ON' : 'Bg Audio: OFF';
-            bgBtn.addEventListener('click', async () => {
-              const curS = getSettings();
-              const curBgIds = Array.isArray(curS.bgAudioAppIds) ? curS.bgAudioAppIds : ['spotify', 'youtube', 'soundcloud'];
-              const curOn = curBgIds.includes(app.id);
-              const nextBg = curOn ? curBgIds.filter((x) => x !== app.id) : [...curBgIds, app.id];
-              await savePatch({ bgAudioAppIds: nextBg }, `${app.name}: Bg Audio ${curOn ? 'OFF' : 'ON'}`);
-              syncAllSections();
-            });
-            ctrls.appendChild(bgBtn);
-
-            // Per-App Sound Select
-            const isSilentDefault = SILENT_DEFAULT_APP_IDS.has(app.id);
-            const curSnd = soundMap[app.id] !== undefined ? soundMap[app.id] : (isSilentDefault ? 'none' : '');
-            const sndSel = document.createElement('select');
-            sndSel.className = 'fh-select';
-            sndSel.style.cssText = 'flex:1;min-width:98px;padding:3px 6px;font-size:10.5px;';
-            sndSel.title = `Notification chime for ${app.name}`;
-            const defO = document.createElement('option');
-            defO.value = '';
-            defO.textContent = 'Default Chime';
-            sndSel.appendChild(defO);
-            const muteO = document.createElement('option');
-            muteO.value = 'none';
-            muteO.textContent = 'Muted';
-            sndSel.appendChild(muteO);
-            soundPresets.forEach((p) => {
-              if (p.id === 'none' || p.id === 'custom') return;
-              const o = document.createElement('option');
-              o.value = p.id;
-              o.textContent = p.name;
-              sndSel.appendChild(o);
-            });
-            sndSel.value = curSnd === 'default' ? '' : curSnd;
-            sndSel.addEventListener('change', async () => {
-              const curApis = getApis();
-              const curS = getSettings();
-              const nextMap = { ...(curS.socialAppSoundMap || {}) };
-              if (sndSel.value) nextMap[app.id] = sndSel.value;
-              else if (isSilentDefault) nextMap[app.id] = 'default';
-              else delete nextMap[app.id];
-              await savePatch({ socialAppSoundMap: nextMap }, `${app.name} sound updated`);
-              if (sndSel.value && sndSel.value !== 'none' && curApis.sound) {
-                curApis.sound.playNotificationSound(sndSel.value, curS.soundVolume ?? 0.75, curS.customAudioData);
-              }
-            });
-            ctrls.appendChild(sndSel);
-
             // Per-App Shortcut button
             const assignedSc = String((s.appShortcuts || {})[app.id] || '').trim();
             const scBtn = document.createElement('button');
             scBtn.type = 'button';
             scBtn.className = `fh-shortcut-btn ${assignedSc ? 'has-shortcut' : ''}`;
-            scBtn.style.cssText = 'min-width:74px;height:24px;font-size:10px;padding:0 6px;';
+            scBtn.style.cssText = 'min-width:74px;height:24px;font-size:10px;padding:0 6px;margin-left:auto;';
             scBtn.textContent = assignedSc || 'Hotkey';
             scBtn.setAttribute('data-sc-app', app.id);
             bindShortcutButton(scBtn, 'app', app.id, app.name);
@@ -2063,7 +2004,7 @@
 
             itemCard.appendChild(ctrls);
             grid.appendChild(itemCard);
-            cardMap.set(app.id, { itemCard, pinBtn, upBtn, bgBtn, sndSel, scBtn });
+            cardMap.set(app.id, { itemCard, pinBtn, upBtn, scBtn });
           });
           grid.dataset.renderSig = sig;
           if (focusedAppId && cardMap.has(focusedAppId)) {
@@ -2073,12 +2014,8 @@
               targetFocus = nextRefs.upBtn && !nextRefs.upBtn.classList.contains('hidden') ? nextRefs.upBtn : nextRefs.pinBtn;
             } else if (focusedRole === 'pin') {
               targetFocus = nextRefs.pinBtn;
-            } else if (focusedRole === 'bg') {
-              targetFocus = nextRefs.bgBtn;
             } else if (focusedRole === 'sc') {
               targetFocus = nextRefs.scBtn;
-            } else if (focusedRole === 'snd') {
-              targetFocus = nextRefs.sndSel;
             }
             if (targetFocus && typeof targetFocus.focus === 'function') {
               targetFocus.focus();
@@ -2371,6 +2308,7 @@
         addToggleRow('Compact Strip Layout', 'Single-line ultra-slim height for narrow sidebars.', 'miniNowPlayingCompact', false);
         addToggleRow('Show Track Progress Bar', 'Display interactive seek bar & timestamps to skip parts of the song.', 'miniNowPlayingShowProgress', true);
         addToggleRow('Auto-Hide When Paused', 'Hide automatically on pause instead of staying visible with an × close button.', 'miniNowPlayingAutoHidePaused', false);
+        addToggleRow('Control Regular Browser Tabs', 'Show Play/Pause, skip, seek, mute, and jump-to-tab controls for audio playing in normal Firefox tabs.', 'miniNowPlayingBrowserTabs', true);
         addToggleRow('Left-Rail Equalizer Indicator', 'Show animated equalizer & track tooltip on the active music app icon.', 'railPlayingIndicatorEnabled');
         addToggleRow('Left-Rail Quick Play/Pause & Mute', 'Click the equalizer badge or middle-click the rail icon to play/pause (Shift+click to mute).', 'railQuickControlsEnabled');
       },
@@ -2870,10 +2808,177 @@
 
         addBool(
           'Desktop Popup Notifications',
-          'Show a native Firefox notification when brand-new unread mail arrives.',
+          'Show a native Firefox notification for new unread mail and enabled sidebar apps.',
           (s) => s.desktopNotifications !== false,
           (val) => savePatch({ desktopNotifications: val }, `Desktop notifications ${val ? 'enabled' : 'disabled'}`)
         );
+
+        // Unified Per-App Notifications & Chimes List (single source of truth, moved chime picker out of Apps)
+        const perAppHdr = document.createElement('div');
+        perAppHdr.className = 'fh-row';
+        perAppHdr.style.paddingBottom = '4px';
+        const perAppMeta = document.createElement('div');
+        perAppMeta.className = 'fh-row-meta';
+        const perAppLbl = document.createElement('div');
+        perAppLbl.className = 'fh-row-label';
+        perAppLbl.textContent = 'Per-App Notifications & Chimes';
+        const perAppSub = document.createElement('div');
+        perAppSub.className = 'fh-row-sub';
+        perAppSub.textContent =
+          'Turn alerts ON/OFF and pick each app’s chime (use "Silent" for popups/badges without sound). Works for opened apps while the sidebar or pop-out stays open; enable Persistent Memory to auto-load apps on reopen (only Gmail alerts while closed).';
+        perAppMeta.appendChild(perAppLbl);
+        perAppMeta.appendChild(perAppSub);
+        perAppHdr.appendChild(perAppMeta);
+        card.appendChild(perAppHdr);
+
+        const notifAppGrid = document.createElement('div');
+        notifAppGrid.style.cssText = 'display:flex;flex-direction:column;gap:6px;width:100%;box-sizing:border-box;margin-bottom:8px;';
+        card.appendChild(notifAppGrid);
+        const notifCardMap = new Map();
+        const updatePerAppNotifGrid = (syncOpts = {}) => {
+          const force = Boolean(syncOpts && syncOpts.force);
+          const apis = getApis();
+          const s = getSettings();
+          if (!apis.media) return;
+          const allApps = [
+            ...(apis.media.getOrderedBuiltInApps ? apis.media.getOrderedBuiltInApps(s) : apis.media.BUILTIN_MEDIA_APPS),
+            ...(apis.media.mapCustomApps ? apis.media.mapCustomApps(s) : [])
+          ].filter((a) => a && a.id && a.id !== 'pocketmail');
+          const customs = apis.media.mapCustomApps ? apis.media.mapCustomApps(s) : [];
+          const soundMap = s.socialAppSoundMap || {};
+          const soundPresets = apis.sound?.SOUND_PRESET_LIST || [];
+          const sitesMuted = Boolean(
+            s.muteSiteNotifications ||
+              s.socialAppNotifySounds === false ||
+              (s.muteSitesUntil && s.muteSitesUntil > Date.now())
+          );
+          const mutedIds = Array.isArray(s.mutedNotificationAppIds) ? s.mutedNotificationAppIds : [];
+          notifAppGrid.style.opacity = sitesMuted ? '0.62' : '1';
+          const sig = allApps.map((a) => `${a.id}:${a.name}`).join('|');
+          const syncInPlace = () => {
+            allApps.forEach((app) => {
+              const refs = notifCardMap.get(app.id);
+              if (!refs) return;
+              const on = !sitesMuted && !mutedIds.includes(app.id);
+              const isSilentDefault = SILENT_DEFAULT_APP_IDS.has(app.id);
+              const curSnd = soundMap[app.id] !== undefined ? soundMap[app.id] : (isSilentDefault ? 'none' : '');
+              refs.row.classList.toggle('is-active', on);
+              refs.toggleBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+              refs.toggleBtn.className = `fh-badge-pill ${on ? 'is-on' : ''}`;
+              refs.toggleBtn.textContent = on ? 'ON' : 'OFF';
+              refs.sndSel.disabled = !on;
+              refs.sndSel.style.opacity = on ? '1' : '0.45';
+              if (force || document.activeElement !== refs.sndSel) {
+                refs.sndSel.value = curSnd === 'default' ? '' : curSnd;
+              }
+            });
+          };
+          if (notifAppGrid.dataset.renderSig === sig && notifCardMap.size === allApps.length) {
+            syncInPlace();
+            return;
+          }
+          notifCardMap.clear();
+          notifAppGrid.replaceChildren();
+          allApps.forEach((app) => {
+            const on = !sitesMuted && !mutedIds.includes(app.id);
+            const isSilentDefault = SILENT_DEFAULT_APP_IDS.has(app.id);
+            const curSnd = soundMap[app.id] !== undefined ? soundMap[app.id] : (isSilentDefault ? 'none' : '');
+            const row = document.createElement('div');
+            row.className = `fh-mini-app-card ${on ? 'is-active' : ''}`;
+            row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;max-width:100%;min-width:0;box-sizing:border-box;cursor:default;flex-wrap:wrap;';
+            const left = document.createElement('span');
+            left.className = 'fh-mini-app-left';
+            left.style.cssText = 'flex:1 1 92px;min-width:0;';
+            const ic = document.createElement('span');
+            ic.className = 'fh-app-icon-box';
+            ic.style.cssText = `width:22px;height:22px;border-radius:6px;flex-shrink:0;background:${app.gradient || app.color};`;
+            ic.appendChild(apis.media.createAppSvgIcon(app.id, 12, customs));
+            const nm = document.createElement('span');
+            nm.className = 'fh-mini-app-name';
+            nm.textContent = app.name;
+            left.appendChild(ic);
+            left.appendChild(nm);
+
+            const right = document.createElement('span');
+            right.style.cssText = 'display:flex;align-items:center;gap:6px;flex:0 1 auto;min-width:0;max-width:100%;';
+
+            const sndSel = document.createElement('select');
+            sndSel.className = 'fh-select';
+            sndSel.style.cssText = `width:auto;min-width:0;max-width:136px;padding:3px 6px;font-size:10.5px;opacity:${on ? '1' : '0.45'};`;
+            sndSel.title = `Notification chime for ${app.name}`;
+            sndSel.disabled = !on;
+            const defO = document.createElement('option');
+            defO.value = '';
+            defO.textContent = 'Default Chime';
+            sndSel.appendChild(defO);
+            const silentO = document.createElement('option');
+            silentO.value = 'none';
+            silentO.textContent = 'Silent';
+            sndSel.appendChild(silentO);
+            soundPresets.forEach((p) => {
+              if (p.id === 'none' || p.id === 'custom') return;
+              const o = document.createElement('option');
+              o.value = p.id;
+              o.textContent = p.name;
+              sndSel.appendChild(o);
+            });
+            sndSel.value = curSnd === 'default' ? '' : curSnd;
+            sndSel.addEventListener('change', async () => {
+              const curApis = getApis();
+              const curS = getSettings();
+              const nextMap = { ...(curS.socialAppSoundMap || {}) };
+              if (sndSel.value) nextMap[app.id] = sndSel.value;
+              else if (isSilentDefault) nextMap[app.id] = 'default';
+              else delete nextMap[app.id];
+              await savePatch({ socialAppSoundMap: nextMap }, `${app.name} chime updated`);
+              if (sndSel.value && sndSel.value !== 'none' && curApis.sound) {
+                curApis.sound.playNotificationSound(sndSel.value, curS.soundVolume ?? 0.75, curS.customAudioData);
+              }
+            });
+
+            const toggleBtn = document.createElement('button');
+            toggleBtn.type = 'button';
+            toggleBtn.className = `fh-badge-pill ${on ? 'is-on' : ''}`;
+            toggleBtn.style.cssText = 'cursor:pointer;border:none;min-width:38px;text-align:center;';
+            toggleBtn.setAttribute('data-notif-app', app.id);
+            toggleBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+            toggleBtn.setAttribute('aria-label', `Toggle notifications for ${app.name}`);
+            toggleBtn.textContent = on ? 'ON' : 'OFF';
+            toggleBtn.addEventListener('click', async () => {
+              const curS = getSettings();
+              const curSitesMuted = Boolean(
+                curS.muteSiteNotifications ||
+                  curS.socialAppNotifySounds === false ||
+                  (curS.muteSitesUntil && curS.muteSitesUntil > Date.now())
+              );
+              const curMuted = Array.isArray(curS.mutedNotificationAppIds) ? curS.mutedNotificationAppIds : [];
+              const curOn = !curSitesMuted && !curMuted.includes(app.id);
+              const baseMuted = curSitesMuted && curMuted.length === 0 ? allApps.map((a) => a.id) : curMuted;
+              const nextMuted = curOn
+                ? Array.from(new Set([...baseMuted, app.id]))
+                : baseMuted.filter((x) => x !== app.id);
+              const patch = { mutedNotificationAppIds: nextMuted };
+              if (!curOn && curSitesMuted) {
+                patch.muteSiteNotifications = false;
+                patch.socialAppNotifySounds = true;
+                patch.muteSitesUntil = 0;
+              }
+              await savePatch(patch, `${app.name}: Notifications ${curOn ? 'OFF' : 'ON'}`);
+              if (typeof options.onBroadcastAppConfig === 'function') options.onBroadcastAppConfig('muteAndShortcuts');
+              syncAllSections();
+            });
+
+            right.appendChild(sndSel);
+            right.appendChild(toggleBtn);
+            row.appendChild(left);
+            row.appendChild(right);
+            notifAppGrid.appendChild(row);
+            notifCardMap.set(app.id, { row, sndSel, toggleBtn });
+          });
+          notifAppGrid.dataset.renderSig = sig;
+        };
+        sectionUpdaters.push(updatePerAppNotifGrid);
+        muteTimerUpdaters.push(updatePerAppNotifGrid);
         addBool(
           'Speak New Emails Aloud (TTS)',
           'Automatically announce sender and subject for brand-new unread mail.',
@@ -3536,7 +3641,7 @@
     const navVideoLoadbarCard = registerItem(
       'navigation',
       'Custom Video Loadbar (TikTok, Reels & Shorts)',
-      'video loadbar progress seek tiktok reels shorts style sunset accent cyber emerald minimal white custom color size slim normal bold',
+      'video loadbar progress seek tiktok reels shorts per app disable hide native bar style sunset accent cyber emerald minimal white custom color size slim normal bold',
       (card) => {
         const enRow = document.createElement('div');
         enRow.className = 'fh-row';
@@ -3612,10 +3717,93 @@
         styleRow.appendChild(stCtrls);
         card.appendChild(styleRow);
 
+        const appsHdr = document.createElement('div');
+        appsHdr.className = 'fh-row';
+        appsHdr.style.paddingBottom = '2px';
+        const appsHdrText = document.createElement('div');
+        const appsLbl = document.createElement('div');
+        appsLbl.className = 'fh-row-label';
+        appsLbl.textContent = 'Show Custom Loadbar On';
+        const appsSub = document.createElement('div');
+        appsSub.className = 'fh-row-sub';
+        appsSub.textContent = 'Turn off apps that already have their own native seek bar (such as TikTok).';
+        appsHdrText.appendChild(appsLbl);
+        appsHdrText.appendChild(appsSub);
+        appsHdr.appendChild(appsHdrText);
+        card.appendChild(appsHdr);
+
+        const loadbarApps = [
+          { id: 'tiktok', label: 'TikTok', fallbackColor: '#111111' },
+          { id: 'instagram', label: 'Instagram Reels', fallbackColor: '#E1306C' },
+          { id: 'youtube', label: 'YouTube Shorts', fallbackColor: '#FF0000' }
+        ];
+        const appsGrid = document.createElement('div');
+        appsGrid.className = 'fh-grid-apps-toggle';
+        const lbCardMap = new Map();
+        const initApis = getApis();
+        loadbarApps.forEach((item) => {
+          const appMeta = initApis.media?.getAppById ? initApis.media.getAppById(item.id, getSettings()) : null;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'fh-mini-app-card is-active';
+          btn.setAttribute('data-loadbar-app', item.id);
+          btn.setAttribute('aria-pressed', 'true');
+          const left = document.createElement('span');
+          left.className = 'fh-mini-app-left';
+          const ic = document.createElement('span');
+          ic.className = 'fh-app-icon-box';
+          ic.style.cssText = `width:22px;height:22px;border-radius:6px;background:${(appMeta && (appMeta.gradient || appMeta.color)) || item.fallbackColor};`;
+          if (initApis.media?.createAppSvgIcon) {
+            ic.appendChild(initApis.media.createAppSvgIcon(item.id, 12, []));
+          }
+          const nm = document.createElement('span');
+          nm.className = 'fh-mini-app-name';
+          nm.textContent = item.label;
+          left.appendChild(ic);
+          left.appendChild(nm);
+          const pill = document.createElement('span');
+          pill.className = 'fh-badge-pill is-on';
+          pill.textContent = 'ON';
+          btn.appendChild(left);
+          btn.appendChild(pill);
+          btn.addEventListener('click', async () => {
+            const curS = getSettings();
+            const masterOn = curS.customVideoLoadbar !== false;
+            const curDisabled = Array.isArray(curS.videoLoadbarDisabledApps) ? curS.videoLoadbarDisabledApps : [];
+            const isCurrentlyEnabled = masterOn && !curDisabled.includes(item.id);
+            const baseDisabled = !masterOn && curDisabled.length === 0 ? loadbarApps.map((a) => a.id) : curDisabled;
+            const nextDisabled = isCurrentlyEnabled
+              ? Array.from(new Set([...baseDisabled, item.id]))
+              : baseDisabled.filter((x) => x !== item.id);
+            const patch = { videoLoadbarDisabledApps: nextDisabled };
+            if (!isCurrentlyEnabled && !masterOn) {
+              patch.customVideoLoadbar = true;
+            }
+            await savePatch(patch, `${item.label}: Video loadbar ${isCurrentlyEnabled ? 'OFF' : 'ON'}`);
+            if (typeof options.onBroadcastAppConfig === 'function') options.onBroadcastAppConfig('videoLoadbar');
+            syncAllSections();
+          });
+          appsGrid.appendChild(btn);
+          lbCardMap.set(item.id, { btn, pill });
+        });
+        card.appendChild(appsGrid);
+
         sectionUpdaters.push((syncOpts = {}) => {
           const force = Boolean(syncOpts && syncOpts.force);
           const s = getSettings();
-          enSw.input.checked = s.customVideoLoadbar !== false;
+          const masterOn = s.customVideoLoadbar !== false;
+          const disabledList = Array.isArray(s.videoLoadbarDisabledApps) ? s.videoLoadbarDisabledApps : [];
+          enSw.input.checked = masterOn;
+          appsGrid.style.opacity = masterOn ? '1' : '0.58';
+          loadbarApps.forEach((item) => {
+            const refs = lbCardMap.get(item.id);
+            if (!refs) return;
+            const on = masterOn && !disabledList.includes(item.id);
+            refs.btn.classList.toggle('is-active', on);
+            refs.btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+            refs.pill.className = `fh-badge-pill ${on ? 'is-on' : ''}`;
+            refs.pill.textContent = on ? 'ON' : 'OFF';
+          });
           if (force || document.activeElement !== stSel) stSel.value = s.videoLoadbarStyle || 'sunset';
           if (force || document.activeElement !== clrIn) clrIn.value = s.videoLoadbarColor || '#FF3366';
           if (force || document.activeElement !== szSel) szSel.value = s.videoLoadbarSize || 'normal';

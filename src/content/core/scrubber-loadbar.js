@@ -7,7 +7,8 @@ const videoLoadbarConfig = {
   style: 'sunset',
   customColor: '#FF3366',
   size: 'normal',
-  accentColor: '#D95032'
+  accentColor: '#D95032',
+  disabledApps: []
 };
 
 let applyVideoLoadbarVisualsNow = null;
@@ -16,6 +17,9 @@ export function updateVideoLoadbarConfig(patch = {}) {
   if (!patch || typeof patch !== 'object') return;
   if (patch.customVideoLoadbar !== undefined) {
     videoLoadbarConfig.enabled = patch.customVideoLoadbar !== false;
+  }
+  if (Array.isArray(patch.videoLoadbarDisabledApps)) {
+    videoLoadbarConfig.disabledApps = patch.videoLoadbarDisabledApps.filter((id) => typeof id === 'string');
   }
   if (typeof patch.videoLoadbarStyle === 'string' && patch.videoLoadbarStyle) {
     videoLoadbarConfig.style = patch.videoLoadbarStyle;
@@ -44,6 +48,7 @@ export function initScrubberLoadbar(ctx) {
   const isYt = (ctx.hasHost('youtube.com') || ctx.hasHost('youtu.be')) && !ctx.hasHost('music.youtube.com');
   const isTt = ctx.hasHost('tiktok.com');
   if (!isIg && !isYt && !isTt) return;
+  const loadbarAppId = isIg ? 'instagram' : isYt ? 'youtube' : 'tiktok';
 
   let scrubberEl = null;
   let trackEl = null;
@@ -102,7 +107,11 @@ export function initScrubberLoadbar(ctx) {
       return p.startsWith('/shorts');
     }
     if (isTt) {
-      return !p.startsWith('/messages');
+      if (p.startsWith('/messages')) return false;
+      const ttView = document.documentElement?.getAttribute('data-pm-tiktok-view') || '';
+      if (ttView === 'profile' || ttView === 'explore' || ttView === 'live') return false;
+      if (document.querySelector('aside[class*="AsideOneColumnSidebar"] div[class*="DivCommentMain"]')) return false;
+      return true;
     }
     return false;
   };
@@ -707,7 +716,7 @@ export function initScrubberLoadbar(ctx) {
   const syncScrubberUi = (forceFind = false) => {
     rafPending = false;
     if (isIg) syncInstagramModalVideoControls();
-    if (!videoLoadbarConfig.enabled || !isScrollingVideoRoute()) {
+    if (!videoLoadbarConfig.enabled || videoLoadbarConfig.disabledApps.includes(loadbarAppId) || !isScrollingVideoRoute()) {
       if (scrubberEl) scrubberEl.style.display = 'none';
       return;
     }

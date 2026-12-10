@@ -198,7 +198,7 @@
 
     let pausedAny = false;
     otherIds.forEach((id) => {
-      if (!id || id === activeAudioAppId) return;
+      if (!id || id === activeAudioAppId || String(id).startsWith('tab:')) return;
       const entry = st.mediaFramePool.get(id);
       const pb = st.framePlaybackStates.get(id);
       const isBgNpPlaying = Boolean(st.bgNowPlayingState && st.bgNowPlayingState.appId === id && st.bgNowPlayingState.isPlaying);
@@ -303,7 +303,10 @@
     }
   };
 
-  P.getResolvedNowPlayingState = function () {
+  let preferredNpSourceKey = '';
+  let dismissedPausedSidebarAppId = '';
+
+  function getSidebarNowPlayingCandidate() {
     const st = P.state;
     const appsApi = P.getAppsApi();
     const bgNp = st.bgNowPlayingState;
@@ -316,6 +319,8 @@
       const color = raw.color || (isMatch ? appMeta.color : '') || '#1DB954';
       const savedVol = getSavedAppVolume(raw.appId);
       return {
+        sourceType: 'app',
+        sourceKey: `app:${raw.appId}`,
         appId: raw.appId,
         appName,
         color,
@@ -337,6 +342,8 @@
         duration: Number(raw.duration) || 0,
         canPrev: raw.canPrev !== false,
         canNext: raw.canNext !== false,
+        canSeek: (Number(raw.duration) || 0) > 0,
+        canControlPlayback: true,
         resumeUrl: raw.resumeUrl || '',
         updatedAt: raw.updatedAt || Date.now()
       };
@@ -355,7 +362,7 @@
     const musicSet = new Set(['spotify', 'youtube', 'soundcloud', 'apple-music']);
 
     st.framePlaybackStates.forEach((pb, id) => {
-      if (!pb) return;
+      if (!pb || String(id).startsWith('tab:')) return;
       const isMusicOrBg = musicSet.has(id) || P.isAppAllowedForBgAudio(id);
       if (!isMusicOrBg) return;
       const isPlaying =
@@ -394,12 +401,257 @@
     }
 
     return null;
+  }
+
+  function isSidebarAppVisibleForeground(appId) {
+    const st = P.state;
+    const d = P.dom || {};
+    const mediaWs = d.mediaWorkspace;
+    if (!appId || st.activeRailAppId !== appId || !mediaWs) return false;
+    if (mediaWs.classList.contains('hidden') || mediaWs.classList.contains('pm-workspace-keepalive')) return false;
+    const drawers = [d.readerDrawer, d.themeDrawer, d.accountDrawer, d.composeDrawer, d.mediaAppsDrawer];
+    return !drawers.some((el) => el && !el.classList.contains('hidden'));
+  }
+
+  P.getAllNowPlayingSources = function () {
+    const st = P.state;
+    const s = st.appSettings || {};
+    const autoHidePaused = s.miniNowPlayingAutoHidePaused === true;
+    const sources = [];
+
+    const sidebarNp = getSidebarNowPlayingCandidate();
+    if (sidebarNp) {
+      if (sidebarNp.isPlaying && dismissedPausedSidebarAppId === sidebarNp.appId) {
+        dismissedPausedSidebarAppId = '';
+      }
+      const isDismissed = !sidebarNp.isPlaying && dismissedPausedSidebarAppId === sidebarNp.appId;
+      if (!isDismissed && !isSidebarAppVisibleForeground(sidebarNp.appId) && (!autoHidePaused || sidebarNp.isPlaying)) {
+        sources.push(sidebarNp);
+      }
+    }
+
+    if (s.miniNowPlayingBrowserTabs !== false && Array.isArray(st.externalTabMediaList)) {
+      const now = Date.now();
+      for (let i = 0; i < st.externalTabMediaList.length; i++) {
+        const raw = st.externalTabMediaList[i];
+        if (!raw || typeof raw.tabId !== 'number') continue;
+        if (!raw.isPlaying && now - (raw.updatedAt || 0) > 10 * 60 * 1000) continue;
+        if (autoHidePaused && !raw.isPlaying) continue;
+        sources.push({
+          ...raw,
+          sourceType: 'tab',
+          sourceKey: `tab:${raw.tabId}`,
+          appId: `tab:${raw.tabId}`,
+          appName: raw.appName || 'Browser Tab',
+          color: raw.color || '#4E82EE',
+          isPlaying: Boolean(raw.isPlaying),
+          muted: Boolean(raw.muted),
+          volume:
+            typeof raw.volume === 'number' && Number.isFinite(raw.volume)
+              ? Math.min(1, Math.max(0, raw.volume))
+              : 1.0,
+          lastNonZeroVolume:
+            typeof raw.lastNonZeroVolume === 'number' && raw.lastNonZeroVolume > 0.001
+              ? Math.min(1, Math.max(0.01, raw.lastNonZeroVolume))
+              : 1.0,
+          currentTime: Number(raw.currentTime) || 0,
+          duration: Number(raw.duration) || 0,
+          canPrev: Boolean(raw.canPrev),
+          canNext: Boolean(raw.canNext),
+          canSeek: Boolean(raw.canSeek && (Number(raw.duration) || 0) > 0),
+          canControlPlayback: raw.canControlPlayback !== false,
+          updatedAt: raw.updatedAt || now
+        });
+      }
+    }
+
+    return sources;
+  };
+
+  P.getResolvedNowPlayingState = function () {
+    const sources = P.getAllNowPlayingSources();
+    if (sources.length === 0) {
+      preferredNpSourceKey = '';
+      return null;
+    }
+
+    let chosenIdx = -1;
+    if (preferredNpSourceKey) {
+      chosenIdx = sources.findIndex((src) => src.sourceKey === preferredNpSourceKey);
+      if (chosenIdx < 0) preferredNpSourceKey = '';
+    }
+    if (chosenIdx < 0) {
+      chosenIdx = sources.findIndex((src) => src.sourceType === 'app' && src.isPlaying);
+    }
+    if (chosenIdx < 0) {
+      chosenIdx = sources.findIndex((src) => src.sourceType === 'tab' && src.isPlaying);
+    }
+    if (chosenIdx < 0) {
+      let bestUpdated = -1;
+      for (let i = 0; i < sources.length; i++) {
+        const ts = Number(sources[i].updatedAt) || 0;
+        if (ts > bestUpdated) {
+          bestUpdated = ts;
+          chosenIdx = i;
+        }
+      }
+    }
+    if (chosenIdx < 0) chosenIdx = 0;
+
+    const chosen = sources[chosenIdx];
+    const nextSrc = sources.length > 1 ? sources[(chosenIdx + 1) % sources.length] : null;
+    return {
+      ...chosen,
+      _sourceIndex: chosenIdx,
+      _sourceCount: sources.length,
+      _nextSourceLabel: nextSrc
+        ? `${nextSrc.appName}${nextSrc.sourceType === 'tab' ? ' (Tab)' : ''}`
+        : ''
+    };
+  };
+
+  P.cycleNowPlayingSource = function () {
+    const sources = P.getAllNowPlayingSources();
+    if (sources.length < 2) return null;
+    const cur = P.getResolvedNowPlayingState();
+    const curIdx = cur ? sources.findIndex((s) => s.sourceKey === cur.sourceKey) : 0;
+    const next = sources[(Math.max(0, curIdx) + 1) % sources.length];
+    preferredNpSourceKey = next.sourceKey;
+    P.renderNowPlayingBar?.();
+    return next;
+  };
+
+  P.clearDismissedNowPlayingSource = function (appId = '') {
+    if (!appId || dismissedPausedSidebarAppId === appId) {
+      dismissedPausedSidebarAppId = '';
+    }
+  };
+
+  P.dismissPausedNowPlayingSource = function (np) {
+    if (!np) return;
+    const isBrowserTab = np.sourceType === 'tab' && typeof np.tabId === 'number';
+    if (np.isPlaying && !isBrowserTab) return;
+    if (preferredNpSourceKey === np.sourceKey) {
+      preferredNpSourceKey = '';
+    }
+    if (isBrowserTab) {
+      const st = P.state;
+      if (Array.isArray(st.externalTabMediaList)) {
+        st.externalTabMediaList = st.externalTabMediaList.filter((t) => t && t.tabId !== np.tabId);
+      }
+      browser.runtime
+        .sendMessage({ type: 'DISMISS_EXTERNAL_MEDIA_TAB', tabId: np.tabId })
+        .catch(() => {});
+      P.renderNowPlayingBar?.();
+      return;
+    }
+    if (np.appId) {
+      const appId = np.appId;
+      const st = P.state;
+      dismissedPausedSidebarAppId = appId;
+      if (st.bgNowPlayingState && st.bgNowPlayingState.appId === appId) {
+        st.bgNowPlayingState = null;
+      }
+      st.framePlaybackStates.delete(appId);
+      st.pendingSidebarAudioTakeoverSet.delete(appId);
+      st.bgMasterAudioSet.delete(appId);
+      if (st.currentAudibleBgAppId === appId) {
+        st.currentAudibleBgAppId = null;
+      }
+      const entry = st.mediaFramePool.get(appId);
+      if (entry && entry.frame && entry.frame.contentWindow) {
+        try {
+          entry.frame.contentWindow.postMessage(
+            { target: 'pocketmail-media-frame', cmd: 'PAUSE_LOCAL_MEDIA', markShouldResume: false },
+            '*'
+          );
+        } catch (_) {}
+      }
+      browser.runtime
+        .sendMessage({ type: 'STOP_SINGLE_BG_AUDIO_APP', appId, clearPlaybackState: true })
+        .catch(() => {});
+      P.renderOperaRail?.();
+      P.renderNowPlayingBar?.();
+    }
+  };
+
+  P.focusExternalMediaTab = function (tabId, windowId) {
+    if (typeof tabId !== 'number') return;
+    browser.runtime
+      .sendMessage({ type: 'FOCUS_EXTERNAL_MEDIA_TAB', tabId, windowId })
+      .then((res) => {
+        if (res && res.gone && Array.isArray(P.state.externalTabMediaList)) {
+          P.state.externalTabMediaList = P.state.externalTabMediaList.filter((t) => t && t.tabId !== tabId);
+          P.renderNowPlayingBar?.();
+        }
+      })
+      .catch(() => {});
+  };
+
+  P.handleExternalTabMediaUpdated = function (msg) {
+    const st = P.state;
+    const nextList = Array.isArray(msg && msg.externalTabMedia) ? msg.externalTabMedia : [];
+    const prevPlayingIds = new Set(
+      (Array.isArray(st.externalTabMediaList) ? st.externalTabMediaList : [])
+        .filter((t) => t && t.isPlaying)
+        .map((t) => t.tabId)
+    );
+    st.externalTabMediaList = nextList;
+    if (preferredNpSourceKey && preferredNpSourceKey.startsWith('tab:')) {
+      const stillThere = nextList.some((t) => t && `tab:${t.tabId}` === preferredNpSourceKey);
+      if (!stillThere) preferredNpSourceKey = '';
+    }
+    // If a brand-new browser tab just started playing while a paused source was auto/manually selected, follow the new stream smoothly
+    if (preferredNpSourceKey && nextList.some((t) => t && t.isPlaying && !prevPlayingIds.has(t.tabId))) {
+      const all = P.getAllNowPlayingSources();
+      const pinned = all.find((s) => s.sourceKey === preferredNpSourceKey);
+      if (!pinned || !pinned.isPlaying) preferredNpSourceKey = '';
+    }
+    P.renderNowPlayingBar?.();
   };
 
   P.sendNowPlayingCommand = async function (appId, command, extra = {}) {
     const st = P.state;
     if (!appId || !command) return null;
+    if (String(appId).startsWith('tab:')) {
+      const tabId = Number(String(appId).slice(4));
+      if (!Number.isInteger(tabId) || tabId < 0) return null;
+      if (command === 'play_pause' || command === 'play') {
+        const curEntry = (Array.isArray(st.externalTabMediaList) ? st.externalTabMediaList : []).find(
+          (t) => t && t.tabId === tabId
+        );
+        preferredNpSourceKey = curEntry && !curEntry.isPlaying ? `tab:${tabId}` : '';
+      }
+      try {
+        const payload = {
+          type: 'CONTROL_EXTERNAL_MEDIA_TAB',
+          tabId,
+          command
+        };
+        if (command === 'seek' && Number.isFinite(Number(extra?.seekTime))) {
+          payload.seekTime = Math.max(0, Number(extra.seekTime));
+        }
+        if (command === 'set_volume' && Number.isFinite(Number(extra?.volume))) {
+          payload.volume = Math.min(1, Math.max(0, Number(extra.volume)));
+          if (typeof extra?.muted === 'boolean') payload.muted = extra.muted;
+        }
+        const res = await browser.runtime.sendMessage(payload);
+        if (res && Array.isArray(res.externalTabMedia)) {
+          st.externalTabMediaList = res.externalTabMedia;
+        }
+        P.renderNowPlayingBar?.();
+        return res;
+      } catch (_) {
+        return null;
+      }
+    }
     if (command === 'play_pause' || command === 'prev' || command === 'next') {
+      dismissedPausedSidebarAppId = '';
+      const anyTabPlaying = (Array.isArray(st.externalTabMediaList) ? st.externalTabMediaList : []).some(
+        (t) => t && t.isPlaying
+      );
+      const sidebarCur = getSidebarNowPlayingCandidate();
+      preferredNpSourceKey = anyTabPlaying && sidebarCur && !sidebarCur.isPlaying ? `app:${appId}` : '';
       recentPriorityPausedUntilMap.delete(appId);
     }
     try {
@@ -626,6 +878,14 @@
     const autoPaused = Boolean(msg.autoPaused);
     const stayStopped = Boolean(msg.stayStopped);
     st.isAutoPausedByExternalTab = autoPaused && !stayStopped;
+    if (autoPaused && preferredNpSourceKey.startsWith('app:')) {
+      preferredNpSourceKey = '';
+    } else if (!autoPaused && preferredNpSourceKey.startsWith('tab:')) {
+      const pinnedTab = (Array.isArray(st.externalTabMediaList) ? st.externalTabMediaList : []).find(
+        (t) => t && `tab:${t.tabId}` === preferredNpSourceKey
+      );
+      if (!pinnedTab || !pinnedTab.isPlaying) preferredNpSourceKey = '';
+    }
     if (autoPaused) {
       if (stayStopped) {
         st.pendingSidebarAudioTakeoverSet.clear();

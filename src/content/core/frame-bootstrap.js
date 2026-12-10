@@ -125,8 +125,15 @@ export async function bootstrapFoxHubFrame(seed = null) {
   }
 
   initNotificationMute(ctx, opt, {
-    onWebNotification: () => {
-      bumpWebNotificationUnread();
+    onWebNotification: (payload) => {
+      if (!payload || payload.countUnread !== false) {
+        bumpWebNotificationUnread();
+      }
+      ctx.notifyParent('PM_SITE_WEB_NOTIFICATION', {
+        title: (payload && payload.title) || '',
+        body: (payload && payload.body) || '',
+        tag: (payload && payload.tag) || ''
+      });
     }
   });
   initThemeEngine(ctx, opt);

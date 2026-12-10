@@ -138,7 +138,8 @@
                 customVideoLoadbar: s.customVideoLoadbar !== false,
                 videoLoadbarStyle: s.videoLoadbarStyle || 'sunset',
                 videoLoadbarColor: s.videoLoadbarColor || '#FF3366',
-                videoLoadbarSize: s.videoLoadbarSize || 'normal'
+                videoLoadbarSize: s.videoLoadbarSize || 'normal',
+                videoLoadbarDisabledApps: Array.isArray(s.videoLoadbarDisabledApps) ? s.videoLoadbarDisabledApps : []
               },
               '*'
             );
@@ -163,7 +164,8 @@
               customVideoLoadbar: s.customVideoLoadbar !== false,
               videoLoadbarStyle: s.videoLoadbarStyle || 'sunset',
               videoLoadbarColor: s.videoLoadbarColor || '#FF3366',
-              videoLoadbarSize: s.videoLoadbarSize || 'normal'
+              videoLoadbarSize: s.videoLoadbarSize || 'normal',
+              videoLoadbarDisabledApps: Array.isArray(s.videoLoadbarDisabledApps) ? s.videoLoadbarDisabledApps : []
             },
             '*'
           );
@@ -172,10 +174,92 @@
     });
   };
 
+  P.isAppNotificationsEnabled = function (appId) {
+    if (!appId || appId === 'pocketmail') return !P.isEmailMutedNow?.();
+    if (P.isSitesMutedNow()) return false;
+    const muted = P.state.appSettings?.mutedNotificationAppIds;
+    return !(Array.isArray(muted) && muted.includes(appId));
+  };
+
+  const lastAppAlertTs = new Map();
+  const lastAppChimeTs = new Map();
+  P.dispatchAppNotificationAlert = function (appId, info = {}) {
+    const st = P.state;
+    const soundApi = P.getSoundApi?.();
+    const mediaApi = P.getAppsApi?.();
+    if (!appId || !P.isAppNotificationsEnabled(appId)) return;
+
+    const isViewingFocusedApp = Boolean(
+      st.activeRailAppId === appId &&
+        document.visibilityState === 'visible' &&
+        typeof document.hasFocus === 'function' &&
+        document.hasFocus()
+    );
+    if (isViewingFocusedApp) return;
+
+    const now = Date.now();
+    const app = mediaApi?.getAppById ? mediaApi.getAppById(appId, st.appSettings) : null;
+    const appName = (app && app.name) || appId;
+    const isMediaStreamApp = [
+      'spotify', 'youtube', 'soundcloud', 'apple-music',
+      'tiktok', 'twitch', 'chatgpt', 'gemini', 'claude', 'perplexity'
+    ].includes(appId);
+
+    const soundMap = st.appSettings.socialAppSoundMap || {};
+    const rawConfigured = soundMap[appId];
+    const chosenSound =
+      rawConfigured === 'none'
+        ? 'none'
+        : rawConfigured && rawConfigured !== 'default'
+          ? rawConfigured
+          : isMediaStreamApp && rawConfigured === undefined && !info.fromWebNotif
+            ? 'none'
+            : st.appSettings.soundId || 'bamboo-pop';
+
+    if (chosenSound !== 'none' && soundApi) {
+      const prevChime = lastAppChimeTs.get(appId) || 0;
+      if (now - prevChime > 3500) {
+        lastAppChimeTs.set(appId, now);
+        soundApi.playNotificationSound(
+          chosenSound,
+          st.appSettings.soundVolume ?? 0.75,
+          st.appSettings.customAudioData
+        );
+      }
+    }
+
+    if (st.appSettings.desktopNotifications !== false && typeof browser !== 'undefined' && browser.runtime?.sendMessage) {
+      const prevPopup = lastAppAlertTs.get(appId) || 0;
+      if (now - prevPopup > 4000) {
+        lastAppAlertTs.set(appId, now);
+        const rawTitle = String(info.title || '').trim();
+        const rawBody = String(info.body || '').trim();
+        const countNum = Number(info.unreadCount) || 0;
+        const notifTitle = rawTitle && rawTitle.toLowerCase() !== appName.toLowerCase()
+          ? `${appName} — ${rawTitle}`
+          : appName;
+        const notifMsg = rawBody
+          ? rawBody
+          : countNum > 1
+            ? `${countNum} unread messages or notifications`
+            : 'New message or notification';
+        browser.runtime
+          .sendMessage({
+            type: 'PM_SHOW_APP_NOTIFICATION',
+            appId,
+            title: notifTitle.slice(0, 120),
+            message: notifMsg.slice(0, 220)
+          })
+          .catch(() => {});
+      }
+    }
+  };
+
   P.broadcastMuteAndShortcutsConfig = function () {
     const st = P.state;
     const s = st.appSettings;
     const sitesMuted = P.isSitesMutedNow();
+    const mutedNotificationAppIds = Array.isArray(s.mutedNotificationAppIds) ? s.mutedNotificationAppIds : [];
     st.mediaFramePool.forEach((entry) => {
       if (entry.frame && entry.frame.contentWindow) {
         try {
@@ -186,6 +270,7 @@
               muteSiteNotifications: sitesMuted,
               socialAppNotifySounds: !sitesMuted,
               muteSitesUntil: s.muteSitesUntil || 0,
+              mutedNotificationAppIds,
               globalShortcuts: s.globalShortcuts || {},
               appShortcuts: s.appShortcuts || {},
               appShortcutOpenMode: s.appShortcutOpenMode || 'sidebar',
@@ -253,9 +338,10 @@
             st.bgMasterAudioSet.has(id) ||
             st.currentAudibleBgAppId === id);
         const persistBonus = P.isAppPersistent(id) ? 60000 : 0;
+        const notifyBonus = P.isAppNotificationsEnabled(id) ? 90000 : 0;
         const statefulBonus = STATEFUL_MESSAGING_APPS.has(id) ? 300000 : 0;
         const audioBonus = isActivelyPlayingAudio ? 600000 : 0;
-        const score = (entry.lastUsedAt || 0) + persistBonus + statefulBonus + audioBonus;
+        const score = (entry.lastUsedAt || 0) + persistBonus + notifyBonus + statefulBonus + audioBonus;
         if (score < oldestScore) {
           oldestScore = score;
           oldestId = id;
@@ -302,7 +388,7 @@
       iframe.setAttribute('allowfullscreen', 'true');
       iframe.setAttribute(
         'allow',
-        'autoplay *; encrypted-media *; clipboard-read *; clipboard-write *; picture-in-picture *; microphone; camera; fullscreen *'
+        'autoplay *; encrypted-media *; clipboard-read *; clipboard-write *; picture-in-picture *; microphone *; camera *; speaker-selection *; display-capture *; fullscreen *'
       );
 
       entry = {
@@ -564,6 +650,10 @@
 
     if (curHost.includes('tiktok.com')) {
       const isTikTokVideoItem = curPath.includes('/video/') || curPath.includes('/photo/');
+      const isTikTokLive = curPath === '/live' || curPath.startsWith('/live/') || curPath.endsWith('/live');
+      if (isTikTokLive) {
+        return -1;
+      }
       if ((!isTikTokVideoItem && curPath.startsWith('/@')) || curPath === '/profile' || curUrlObj.searchParams.has('pm_goto_profile')) {
         const profIdx = subViews.findIndex((sv) => sv && (sv.icon === 'profile' || sv.url.endsWith('/profile')));
         if (profIdx >= 0) return profIdx;
@@ -1036,11 +1126,18 @@
       try {
         const curOrigin = new URL(entry.currentUrl).origin;
         const nextOrigin = new URL(targetUrl).origin;
-        const isEnteringTikTokMessages =
+        const isTikTokSeparateBundleUrl = (rawU) => {
+          try {
+            const p = new URL(rawU).pathname.replace(/\/+$/, '').toLowerCase() || '/';
+            return p.startsWith('/messages') || p === '/live' || p.startsWith('/live/') || p.endsWith('/live');
+          } catch (_) {
+            return false;
+          }
+        };
+        const crossesTikTokSeparateBundle =
           app.id === 'tiktok' &&
-          targetUrl.includes('/messages') &&
-          !(entry.currentUrl && entry.currentUrl.includes('/messages'));
-        if (curOrigin === nextOrigin && !isEnteringTikTokMessages) {
+          isTikTokSeparateBundleUrl(targetUrl) !== isTikTokSeparateBundleUrl(entry.currentUrl || '');
+        if (curOrigin === nextOrigin && !crossesTikTokSeparateBundle) {
           canUseSmoothSpaNav = true;
         }
       } catch (_) {}
@@ -1107,7 +1204,14 @@
     P.maybeShowPersistentMemoryHint();
     P.maybeShowSettingsGearCoachmark();
 
+    if (entry.spaNavFallbackTimer) {
+      clearTimeout(entry.spaNavFallbackTimer);
+      entry.spaNavFallbackTimer = null;
+    }
+
     if (canUseSmoothSpaNav) {
+      const navToken = (entry.spaNavToken || 0) + 1;
+      entry.spaNavToken = navToken;
       entry.currentUrl = targetUrl;
       entry.pendingSpaUrl = targetUrl;
       entry.pendingSpaUntil = Date.now() + 1800;
@@ -1115,8 +1219,21 @@
       P.sendCommandToMediaFrame('SPA_NAVIGATE', {
         url: targetUrl,
         label: subViewMeta?.label || '',
-        icon: subViewMeta?.icon || ''
+        icon: subViewMeta?.icon || '',
+        navToken
       });
+      if (subViewMeta && entry.frame && app.id !== 'spotify') {
+        entry.spaNavFallbackTimer = setTimeout(() => {
+          entry.spaNavFallbackTimer = null;
+          if (entry.spaNavToken !== navToken || entry.currentUrl !== targetUrl) return;
+          if (!entry.frame || !entry.frame.isConnected) return;
+          entry.loaded = false;
+          entry.pendingSpaUrl = '';
+          entry.pendingSpaUntil = 0;
+          entry.lastNavAt = Date.now();
+          entry.frame.src = targetUrl;
+        }, 900);
+      }
       return;
     }
 
@@ -1385,7 +1502,19 @@
       }
     }
 
+    if (data.type === 'PM_SPA_NAV_ACK') {
+      if (sourceEntry && sourceEntry.spaNavFallbackTimer && (!data.navToken || sourceEntry.spaNavToken === data.navToken)) {
+        clearTimeout(sourceEntry.spaNavFallbackTimer);
+        sourceEntry.spaNavFallbackTimer = null;
+      }
+      return true;
+    }
+
     if (data.type === 'PM_FRAME_START') {
+      if (sourceEntry && sourceEntry.spaNavFallbackTimer) {
+        clearTimeout(sourceEntry.spaNavFallbackTimer);
+        sourceEntry.spaNavFallbackTimer = null;
+      }
       P.broadcastSocialAppTheme();
       P.broadcastVideoLoadbarConfig();
       return true;
@@ -1487,60 +1616,65 @@
       return true;
     }
 
+    if (data.type === 'PM_SITE_WEB_NOTIFICATION') {
+      let appId = sourceEntry?.appId || '';
+      if (!appId && typeof data.flatFrameName === 'string' && data.flatFrameName.startsWith('pm-media-frame-')) {
+        appId = data.flatFrameName.replace('pm-media-frame-', '');
+      }
+      if (appId) {
+        P.dispatchAppNotificationAlert(appId, {
+          title: data.title || '',
+          body: data.body || '',
+          fromWebNotif: true
+        });
+      }
+      return true;
+    }
+
     if (data.type === 'PM_FRAME_UNREAD_UPDATE') {
       let appId = sourceEntry?.appId || '';
       if (!appId && typeof data.flatFrameName === 'string' && data.flatFrameName.startsWith('pm-media-frame-')) {
         appId = data.flatFrameName.replace('pm-media-frame-', '');
       }
       if (appId) {
+        const now = Date.now();
         const prev = st.socialAppUnreadMap.get(appId);
         const prevScore = prev ? (prev.unreadCount || (prev.hasUnread ? 1 : 0)) : 0;
-        const prevMaxSeen = prev ? (prev.maxSeenScore || prevScore) : 0;
         const nextCount = Number(data.unreadCount) || 0;
         const nextHasUnread = Boolean(data.hasUnread || nextCount > 0);
         const nextScore = nextCount || (nextHasUnread ? 1 : 0);
 
+        // Suppress duplicate alerts only for brief downward flickers rebounding within 8s,
+        // instead of holding a permanent high-water mark that blocks future messages after reading.
+        let dropHoldScore = prev && prev.dropHoldUntil && now < prev.dropHoldUntil ? prev.dropHoldScore || 0 : 0;
+        let dropHoldUntil = prev && prev.dropHoldUntil && now < prev.dropHoldUntil ? prev.dropHoldUntil : 0;
+        if (nextScore < prevScore) {
+          dropHoldScore = Math.max(dropHoldScore, prevScore);
+          dropHoldUntil = now + 8000;
+        } else if (nextScore > dropHoldScore) {
+          dropHoldScore = 0;
+          dropHoldUntil = 0;
+        }
+
         const isRecentNav = Boolean(
           data.isRouteTransition ||
-            (sourceEntry && sourceEntry.lastNavAt && Date.now() - sourceEntry.lastNavAt < 5500)
+            (sourceEntry && sourceEntry.lastNavAt && now - sourceEntry.lastNavAt < 5500)
         );
+        const isTransientBounce = dropHoldUntil > now && nextScore <= dropHoldScore;
 
         st.socialAppUnreadMap.set(appId, {
           unreadCount: nextCount,
           hasUnread: nextHasUnread,
-          maxSeenScore: Math.max(prevMaxSeen, nextScore)
+          dropHoldScore,
+          dropHoldUntil
         });
         P.renderOperaRail?.();
 
-        if (
-          !isRecentNav &&
-          nextScore > prevScore &&
-          nextScore > prevMaxSeen &&
-          prev !== undefined &&
-          !P.isSitesMutedNow() &&
-          soundApi
-        ) {
-          const soundMap = st.appSettings.socialAppSoundMap || {};
-          const isMediaStreamApp = [
-            'spotify', 'youtube', 'soundcloud', 'apple-music',
-            'tiktok', 'twitch', 'chatgpt', 'gemini', 'claude', 'perplexity'
-          ].includes(appId);
-          const rawConfigured = soundMap[appId];
-          const chosenSound =
-            rawConfigured === 'none'
-              ? 'none'
-              : rawConfigured && rawConfigured !== 'default'
-                ? rawConfigured
-                : isMediaStreamApp && rawConfigured === undefined
-                  ? 'none'
-                  : st.appSettings.soundId || 'bamboo-pop';
-          if (chosenSound !== 'none') {
-            soundApi.playNotificationSound(
-              chosenSound,
-              st.appSettings.soundVolume ?? 0.75,
-              st.appSettings.customAudioData
-            );
-          }
+        if (!isRecentNav && !isTransientBounce && nextScore > prevScore && prev !== undefined) {
+          P.dispatchAppNotificationAlert(appId, {
+            unreadCount: nextCount,
+            fromWebNotif: false
+          });
         }
       }
       return true;

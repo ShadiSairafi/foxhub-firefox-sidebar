@@ -79,6 +79,10 @@
       svg.appendChild(el('polygon', { points: '11 5 6 9 2 9 2 15 6 15 11 19 11 5', fill: 'currentColor', stroke: 'none' }));
       svg.appendChild(el('path', { d: 'M15.54 8.46a5 5 0 0 1 0 7.07' }));
       svg.appendChild(el('path', { d: 'M19.07 4.93a10 10 0 0 1 0 14.14' }));
+    } else if (type === 'music-note') {
+      svg.appendChild(el('path', { d: 'M9 18V5l12-2v13' }));
+      svg.appendChild(el('circle', { cx: '6', cy: '18', r: '3' }));
+      svg.appendChild(el('circle', { cx: '18', cy: '16', r: '3' }));
     }
     return svg;
   }
@@ -162,7 +166,7 @@
     const thumbEl = document.getElementById('pm-np-progress-thumb');
     const clampedPct = Math.min(100, Math.max(0, Number(pct) || 0));
     if (fillEl) fillEl.style.width = `${clampedPct.toFixed(1)}%`;
-    if (thumbEl) thumbEl.style.left = `${clampedPct.toFixed(1)}%`;
+    if (thumbEl) thumbEl.style.left = `clamp(6px, ${clampedPct.toFixed(1)}%, calc(100% - 6px))`;
     if (trackEl) {
       trackEl.setAttribute('data-seekable', durationSec > 0 ? '1' : '0');
       trackEl.setAttribute('aria-valuemax', String(Math.max(0, Math.floor(durationSec))));
@@ -200,6 +204,7 @@
   function commitSeekToSeconds(targetSec) {
     const np = lastNpSnapshot || P.getResolvedNowPlayingState?.();
     if (!np || !np.appId) return;
+    if (np.sourceType === 'tab' && np.canSeek === false) return;
     const dur = Number(np.duration) || 0;
     if (dur <= 0) return;
     const clampedSec = Math.min(Math.max(0, Number(targetSec) || 0), Math.max(0, dur - 0.5));
@@ -246,9 +251,11 @@
       return;
     }
 
+    const isBrowserTab = np.sourceType === 'tab';
+
     if (np.isPlaying) {
       dismissedPausedAppId = '';
-    } else if (dismissedPausedAppId && dismissedPausedAppId === np.appId) {
+    } else if (!isBrowserTab && dismissedPausedAppId && dismissedPausedAppId === np.appId) {
       barEl.classList.add('hidden');
       stopProgressTicker();
       P.syncSettingsGearCoachmarkPosition?.();
@@ -264,6 +271,7 @@
 
     const mediaWs = P.dom.mediaWorkspace;
     const isViewingSameApp =
+      !isBrowserTab &&
       st.activeRailAppId === np.appId &&
       mediaWs &&
       !mediaWs.classList.contains('hidden') &&
@@ -285,6 +293,8 @@
 
     barEl.classList.toggle('is-compact', Boolean(s.miniNowPlayingCompact));
     barEl.classList.toggle('is-paused', !np.isPlaying);
+    barEl.classList.toggle('is-browser-tab', isBrowserTab);
+    barEl.setAttribute('data-np-source', isBrowserTab ? 'tab' : 'app');
     barEl.style.setProperty('--np-accent', np.color || '#1DB954');
     barEl.classList.remove('hidden');
 
@@ -294,7 +304,7 @@
     if (showProgress) updateProgressBarOnly();
 
     if (!isVolScrubbing) {
-      const savedMapVol = st.appSettings?.mediaVolumeMap?.[np.appId];
+      const savedMapVol = isBrowserTab ? null : st.appSettings?.mediaVolumeMap?.[np.appId];
       const useOptimisticVol =
         lastUserVolAppId === np.appId && lastUserVolAt > 0 && Date.now() - lastUserVolAt < 1000;
       const persistedLastNonZero =
@@ -321,19 +331,24 @@
     }
 
     const artEl = document.getElementById('pm-np-art');
-    const artKey = `${np.appId}|${np.artworkUrl || ''}`;
+    const artKey = `${np.appId}|${np.brandAppId || ''}|${np.artworkUrl || ''}`;
     if (artEl && lastRenderedArtKey !== artKey) {
       lastRenderedArtKey = artKey;
       artEl.style.background = np.color || '#1DB954';
       const setFallbackIcon = () => {
         const appsApi = P.getAppsApi();
-        if (appsApi) {
-          artEl.replaceChildren(appsApi.createAppSvgIcon(np.appId, 14));
+        const iconId = isBrowserTab ? np.brandAppId || '' : np.appId;
+        if (appsApi && iconId) {
+          artEl.replaceChildren(appsApi.createAppSvgIcon(iconId, 14));
         } else {
-          artEl.textContent = (np.appName || '♪').slice(0, 1);
+          artEl.replaceChildren(createNpSvg('music-note', 14));
         }
       };
-      if (np.artworkUrl && /^https?:\/\//i.test(np.artworkUrl)) {
+      const safeArt =
+        typeof np.artworkUrl === 'string' &&
+        (/^https?:\/\//i.test(np.artworkUrl) ||
+          /^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[a-z0-9+/=]+$/i.test(np.artworkUrl));
+      if (safeArt) {
         const img = document.createElement('img');
         img.src = np.artworkUrl;
         img.alt = '';
@@ -347,20 +362,46 @@
     const titleEl = document.getElementById('pm-np-title');
     const artistEl = document.getElementById('pm-np-artist');
     if (titleEl) titleEl.textContent = np.title || np.appName || 'Playing Audio';
-    if (artistEl) artistEl.textContent = np.artist || np.appName || '';
+    if (artistEl) {
+      artistEl.textContent = isBrowserTab
+        ? np.artist
+          ? `${np.artist} · Tab`
+          : `${np.appName || 'Browser'} · Tab`
+        : np.artist || np.appName || '';
+    }
 
     const jumpBtn = document.getElementById('pm-np-jump');
-    if (jumpBtn) jumpBtn.title = `Switch to ${np.appName || np.appId}`;
+    if (jumpBtn) {
+      jumpBtn.title = isBrowserTab
+        ? `Jump to ${np.appName || 'browser'} tab`
+        : `Switch to ${np.appName || np.appId}`;
+    }
+
+    const sourceBtn = document.getElementById('pm-np-source-btn');
+    if (sourceBtn) {
+      const count = Number(np._sourceCount) || 0;
+      const idx = Number(np._sourceIndex) || 0;
+      if (count > 1) {
+        sourceBtn.textContent = `${idx + 1}/${count}`;
+        sourceBtn.title = `Showing ${np.appName || np.appId}${isBrowserTab ? ' (Tab)' : ''} · Switch to ${np._nextSourceLabel || 'next source'}`;
+        sourceBtn.classList.remove('hidden');
+      } else {
+        sourceBtn.classList.add('hidden');
+      }
+    }
 
     const prevBtn = document.getElementById('pm-np-prev');
     const playBtn = document.getElementById('pm-np-playpause');
     const nextBtn = document.getElementById('pm-np-next');
     const closeBtn = document.getElementById('pm-np-close');
+    const hideSkipPair = isBrowserTab && np.canPrev === false && np.canNext === false;
     if (prevBtn) {
+      prevBtn.classList.toggle('hidden', hideSkipPair);
       prevBtn.disabled = np.canPrev === false;
       if (!prevBtn.hasChildNodes()) prevBtn.appendChild(createNpSvg('prev', 12));
     }
     if (nextBtn) {
+      nextBtn.classList.toggle('hidden', hideSkipPair);
       nextBtn.disabled = np.canNext === false;
       if (!nextBtn.hasChildNodes()) nextBtn.appendChild(createNpSvg('next', 12));
     }
@@ -370,11 +411,19 @@
         playBtn.dataset.iconState = wanted;
         playBtn.replaceChildren(createNpSvg(wanted, 13));
       }
-      playBtn.title = np.isPlaying ? 'Pause' : 'Play';
+      playBtn.disabled = isBrowserTab && np.canControlPlayback === false;
+      playBtn.title = playBtn.disabled
+        ? 'Playback control unavailable on this page (mute still works)'
+        : np.isPlaying
+          ? 'Pause'
+          : 'Play';
     }
     if (closeBtn) {
       if (!closeBtn.hasChildNodes()) closeBtn.appendChild(createNpSvg('close', 12));
-      closeBtn.classList.toggle('hidden', Boolean(np.isPlaying));
+      closeBtn.classList.toggle('hidden', !isBrowserTab && Boolean(np.isPlaying));
+      closeBtn.title = isBrowserTab
+        ? 'Hide this tab from Now Playing (keeps tab open)'
+        : 'Close Now Playing Bar';
     }
 
     stopProgressTicker();
@@ -387,30 +436,52 @@
   P.bindNowPlayingEvents = function () {
     document.getElementById('pm-np-jump')?.addEventListener('click', () => {
       const np = lastNpSnapshot || P.getResolvedNowPlayingState?.();
-      if (np && np.appId) P.activateAppDirectlyById?.(np.appId);
+      if (!np) return;
+      if (np.sourceType === 'tab' && typeof np.tabId === 'number') {
+        P.focusExternalMediaTab?.(np.tabId, np.windowId);
+      } else if (np.appId) {
+        P.activateAppDirectlyById?.(np.appId);
+      }
+    });
+    document.getElementById('pm-np-source-btn')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      P.cycleNowPlayingSource?.();
     });
     document.getElementById('pm-np-prev')?.addEventListener('click', (e) => {
       e.stopPropagation();
       dismissedPausedAppId = '';
       const np = lastNpSnapshot || P.getResolvedNowPlayingState?.();
-      if (np && np.appId) P.sendNowPlayingCommand?.(np.appId, 'prev');
+      if (np && np.appId) {
+        P.clearDismissedNowPlayingSource?.(np.appId);
+        P.sendNowPlayingCommand?.(np.appId, 'prev');
+      }
     });
     document.getElementById('pm-np-playpause')?.addEventListener('click', (e) => {
       e.stopPropagation();
       dismissedPausedAppId = '';
       const np = lastNpSnapshot || P.getResolvedNowPlayingState?.();
-      if (np && np.appId) P.sendNowPlayingCommand?.(np.appId, 'play_pause');
+      if (np && np.appId) {
+        P.clearDismissedNowPlayingSource?.(np.appId);
+        P.sendNowPlayingCommand?.(np.appId, 'play_pause');
+      }
     });
     document.getElementById('pm-np-next')?.addEventListener('click', (e) => {
       e.stopPropagation();
       dismissedPausedAppId = '';
       const np = lastNpSnapshot || P.getResolvedNowPlayingState?.();
-      if (np && np.appId) P.sendNowPlayingCommand?.(np.appId, 'next');
+      if (np && np.appId) {
+        P.clearDismissedNowPlayingSource?.(np.appId);
+        P.sendNowPlayingCommand?.(np.appId, 'next');
+      }
     });
     document.getElementById('pm-np-close')?.addEventListener('click', (e) => {
       e.stopPropagation();
       const np = lastNpSnapshot || P.getResolvedNowPlayingState?.();
-      if (np && !np.isPlaying && np.appId) {
+      if (np && np.appId && (!np.isPlaying || np.sourceType === 'tab')) {
+        if (typeof P.dismissPausedNowPlayingSource === 'function') {
+          P.dismissPausedNowPlayingSource(np);
+          return;
+        }
         dismissedPausedAppId = np.appId;
         const barEl = document.getElementById('pm-mini-now-playing');
         barEl?.classList.add('hidden');
@@ -530,7 +601,7 @@
       if (!np || !np.appId) return;
       const curMuted = Boolean(np.muted || (typeof np.volume === 'number' && np.volume <= 0.001));
       if (curMuted) {
-        const savedMapVol = P.state?.appSettings?.mediaVolumeMap?.[np.appId];
+        const savedMapVol = np.sourceType === 'tab' ? null : P.state?.appSettings?.mediaVolumeMap?.[np.appId];
         const npLastNonZero =
           typeof np.lastNonZeroVolume === 'number' && np.lastNonZeroVolume > 0.001 ? np.lastNonZeroVolume : 0;
         const savedLastNonZero =

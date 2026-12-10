@@ -4,6 +4,7 @@
 
 let siteNotificationsMuted = false;
 let siteNotificationsMutedUntil = 0;
+let mutedNotificationAppSet = new Set();
 
 const cachedShortcutBindings = {
   globalShortcuts: { popup: 'Alt+Shift+F', sidebar: 'Alt+Shift+M', popout: 'Alt+Shift+W' },
@@ -13,9 +14,11 @@ const cachedShortcutBindings = {
   quickSwitcherShortcut: 'Ctrl+K'
 };
 
-export function isSiteNotificationsMutedNow() {
+export function isSiteNotificationsMutedNow(appId = '') {
   return Boolean(
-    siteNotificationsMuted || (siteNotificationsMutedUntil > 0 && Date.now() < siteNotificationsMutedUntil)
+    siteNotificationsMuted ||
+      (siteNotificationsMutedUntil > 0 && Date.now() < siteNotificationsMutedUntil) ||
+      (appId && mutedNotificationAppSet.has(appId))
   );
 }
 
@@ -30,6 +33,9 @@ export function syncFrameSettingsCache(s) {
   }
   if (s.muteSitesUntil !== undefined) {
     siteNotificationsMutedUntil = Number(s.muteSitesUntil || 0);
+  }
+  if (Array.isArray(s.mutedNotificationAppIds)) {
+    mutedNotificationAppSet = new Set(s.mutedNotificationAppIds.filter((id) => typeof id === 'string' && id));
   }
   if (s.globalShortcuts && typeof s.globalShortcuts === 'object') {
     cachedShortcutBindings.globalShortcuts = {
@@ -56,6 +62,13 @@ export function syncFrameSettingsCache(s) {
 export function initNotificationMute(ctx, opt = null, hooks = {}) {
   if (ctx.isTopFrame || !ctx.isFoxHubMediaFrame) return;
   if (!window.wrappedJSObject || typeof exportFunction !== 'function') return;
+
+  const frameAppId =
+    (opt && opt.appId) ||
+    (ctx.appMeta && ctx.appMeta.id) ||
+    (typeof ctx.flatFrameName === 'string' && ctx.flatFrameName.startsWith('pm-media-frame-')
+      ? ctx.flatFrameName.replace('pm-media-frame-', '')
+      : '');
 
   const suppressUnreadCount = Boolean(
     (opt && opt.disableUnreadDetection) ||
@@ -93,28 +106,44 @@ export function initNotificationMute(ctx, opt = null, hooks = {}) {
       pageWin.__pmNotifWrapped = true;
       const OrigNotif = pageWin.Notification;
       const WrappedNotif = exportFunction(function (title, options) {
-        if (!suppressUnreadCount && typeof hooks.onWebNotification === 'function') {
-          hooks.onWebNotification();
+        const mutedForApp = isSiteNotificationsMutedNow(frameAppId);
+        if (!mutedForApp && typeof hooks.onWebNotification === 'function') {
+          const safeTitle = typeof title === 'string' ? title.slice(0, 120) : '';
+          let safeBody = '';
+          let safeTag = '';
+          try {
+            if (options && typeof options === 'object') {
+              if (typeof options.body === 'string') safeBody = options.body.slice(0, 220);
+              if (typeof options.tag === 'string') safeTag = options.tag.slice(0, 80);
+            }
+          } catch (_) {}
+          hooks.onWebNotification({
+            title: safeTitle,
+            body: safeBody,
+            tag: safeTag,
+            countUnread: !suppressUnreadCount
+          });
         }
-        if (isSiteNotificationsMutedNow()) {
-          const dummy = new pageWin.Object();
-          exportFunction(() => {}, dummy, { defineAs: 'close' });
-          exportFunction(() => {}, dummy, { defineAs: 'addEventListener' });
-          exportFunction(() => {}, dummy, { defineAs: 'removeEventListener' });
-          return dummy;
-        }
-        return options !== undefined ? new OrigNotif(title, options) : new OrigNotif(title);
+        const dummy = new pageWin.Object();
+        exportFunction(() => {}, dummy, { defineAs: 'close' });
+        exportFunction(() => {}, dummy, { defineAs: 'addEventListener' });
+        exportFunction(() => {}, dummy, { defineAs: 'removeEventListener' });
+        return dummy;
       }, pageWin);
       WrappedNotif.prototype = OrigNotif.prototype;
       try {
         Object.defineProperty(WrappedNotif, 'permission', {
-          get: exportFunction(() => (isSiteNotificationsMutedNow() ? 'default' : OrigNotif.permission || 'granted'), pageWin),
+          get: exportFunction(() => (isSiteNotificationsMutedNow(frameAppId) ? 'denied' : 'granted'), pageWin),
           configurable: true
         });
         if (typeof OrigNotif.requestPermission === 'function') {
           exportFunction(
             function (cb) {
-              return OrigNotif.requestPermission.call(OrigNotif, cb);
+              const res = isSiteNotificationsMutedNow(frameAppId) ? 'denied' : 'granted';
+              if (typeof cb === 'function') {
+                try { cb(res); } catch (_) {}
+              }
+              return pageWin.Promise.resolve(res);
             },
             WrappedNotif,
             { defineAs: 'requestPermission' }
@@ -139,9 +168,10 @@ export function initNotificationMute(ctx, opt = null, hooks = {}) {
         function () {
           try {
             if (
-              isSiteNotificationsMutedNow() &&
+              isSiteNotificationsMutedNow(frameAppId) &&
               this &&
               this.tagName === 'AUDIO' &&
+              !this.srcObject &&
               Date.now() - lastUserClickInSocialFrameAt > 1500 &&
               (!Number.isFinite(this.duration) || this.duration < 8)
             ) {

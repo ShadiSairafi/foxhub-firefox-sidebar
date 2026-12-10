@@ -1,5 +1,5 @@
 /**
- * FoxHub — Full-Page Options & Theme Studio Controller (v2.8.3)
+ * FoxHub — Full-Page Options & Theme Studio Controller (v2.9.0)
  * Pure-DOM orchestration layer around window.FoxHubSettingsUI.
  */
 (function () {
@@ -78,7 +78,7 @@
         id: 'prev-1',
         from: 'notifications@github.com',
         fromName: 'GitHub',
-        subject: 'FoxHub v2.8.3 workspace update ready',
+        subject: 'FoxHub v2.9.0 workspace update ready',
         snippet: 'Unified settings search, custom app UA toggles, and Spotlight switcher.',
         time: '2m',
         unread: true,

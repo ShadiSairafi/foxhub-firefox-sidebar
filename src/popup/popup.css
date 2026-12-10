@@ -4589,7 +4589,7 @@ html[data-sidebar="true"] .pm-card-actions {
 .pm-np-progress-thumb {
   position: absolute;
   top: 50%;
-  left: 0%;
+  left: 6px;
   width: 11px;
   height: 11px;
   border-radius: 50%;
@@ -4650,6 +4650,40 @@ html[data-sidebar="true"] .pm-card-actions {
 
 .pm-mini-np.is-compact .pm-np-body {
   padding: 4px 8px;
+}
+
+/* Subtle source switcher pill (shown only when 2+ media sources are active/available) */
+.pm-np-source-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 20px;
+  min-width: 24px;
+  padding: 0 5px;
+  border-radius: 999px;
+  border: 1px solid rgba(128, 128, 128, 0.28);
+  background: rgba(128, 128, 128, 0.14);
+  color: inherit;
+  font-size: 9.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+  opacity: 0.84;
+  transition: opacity 0.14s ease, background 0.14s ease, border-color 0.14s ease;
+}
+
+.pm-np-source-btn:hover,
+.pm-np-source-btn:focus-visible {
+  opacity: 1;
+  background: rgba(128, 128, 128, 0.26);
+  border-color: var(--np-accent, #1DB954);
+  outline: none;
+}
+
+.pm-np-source-btn.hidden {
+  display: none;
 }
 
 /* Mini Now Playing Volume Control (inline on normal widths, hover/focus popover on narrow/compact) */
